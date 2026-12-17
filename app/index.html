@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Seriële terminal met P2P-link en data-extractie">
+  <title>BaudScope</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1><img src="icons/icon.svg" alt="" width="28" height="28"> BaudScope</h1>
+    <div class="badges">
+      <span id="serialBadge" class="badge off">Serieel: uit</span>
+      <span id="p2pBadge" class="badge off">P2P: uit</span>
+    </div>
+  </header>
+
+  <div id="support" class="notice" hidden></div>
+
+  <main>
+    <section class="panel controls">
+      <h2>Seriële poort</h2>
+      <div class="row">
+        <label>Baud
+          <select id="baud">
+            <option>300</option><option>1200</option><option>2400</option><option>4800</option>
+            <option selected>9600</option><option>19200</option><option>38400</option><option>57600</option>
+            <option>115200</option><option>230400</option><option>460800</option><option>921600</option>
+          </select>
+        </label>
+        <label>Data
+          <select id="dataBits"><option>7</option><option selected>8</option></select>
+        </label>
+        <label>Pariteit
+          <select id="parity"><option value="none" selected>geen</option><option value="even">even</option><option value="odd">oneven</option></select>
+        </label>
+        <label>Stop
+          <select id="stopBits"><option selected>1</option><option>2</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="connectBtn" class="primary">Verbinden</button>
+        <label class="check"><input type="checkbox" id="wakeLock"> Scherm aan houden</label>
+      </div>
+
+      <h2>P2P-link</h2>
+      <div class="row">
+        <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="bijv. werkplaats-7"></label>
+        <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="optioneel"></label>
+      </div>
+      <div class="row">
+        <button id="p2pBtn">Kamer openen</button>
+        <button id="shareBtn" disabled>Link delen</button>
+        <span id="peerCount" class="muted"></span>
+      </div>
+      <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Wat je daar verstuurt, gaat naar de poort.</p>
+    </section>
+
+    <section class="panel terminal">
+      <div class="toolbar">
+        <h2>Terminal</h2>
+        <label class="check"><input type="checkbox" id="hexView"> Hex</label>
+        <label class="check"><input type="checkbox" id="timestamps"> Tijd</label>
+        <label class="check"><input type="checkbox" id="autoscroll" checked> Autoscroll</label>
+        <button id="clearBtn" class="ghost">Wissen</button>
+        <button id="saveLogBtn" class="ghost">Log opslaan</button>
+      </div>
+      <pre id="output" tabindex="0" aria-live="off"></pre>
+      <form id="sendForm" class="row">
+        <input id="sendInput" class="grow" autocomplete="off" placeholder="Tekst, of hex met 0x-prefix (0x48 0x69)">
+        <select id="lineEnd" aria-label="Regeleinde">
+          <option value="">geen</option><option value="\n" selected>LF</option><option value="\r">CR</option><option value="\r\n">CR+LF</option>
+        </select>
+        <button class="primary">Verstuur</button>
+      </form>
+    </section>
+
+    <section class="panel data">
+      <div class="toolbar">
+        <h2>Data</h2>
+        <span id="dataInfo" class="muted small"></span>
+        <button id="clearDataBtn" class="ghost">Wissen</button>
+        <button id="exportBtn" class="ghost">CSV</button>
+      </div>
+      <p class="muted small">Herkent JSON, NMEA (GPS), <code>sleutel=waarde</code> / <code>sleutel: waarde</code> en regels met alleen getallen.</p>
+      <table>
+        <thead><tr><th>Veld</th><th>Laatste</th><th>Min</th><th>Max</th><th>#</th></tr></thead>
+        <tbody id="dataBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

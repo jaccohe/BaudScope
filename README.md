@@ -1,11 +1,61 @@
 # BaudScope
 
-Android-app voor seriële verbindingen (USB-serial), met:
+Seriële terminal als installeerbare web-app (PWA), met een P2P-link tussen netwerken
+zonder eigen server en automatische data-extractie. Draait volledig in de browser en
+wordt gehost op GitHub Pages.
 
-- **Achtergrondservice** – de seriële verbinding blijft actief, ook als de app niet op de voorgrond staat.
-- **P2P-link tussen netwerken zonder eigen server** – waarschijnlijk via WebRTC (bijv. [Trystero](https://github.com/dmotz/trystero)) met publieke signaling; een webclient wordt gehost op GitHub Pages.
-- **Data-extractie** – herkennen en parsen van nuttige gegevens uit de seriële datastroom.
+## Functies
 
-## Status
+- **Seriële poort** via de [Web Serial API](https://developer.chrome.com/docs/capabilities/serial):
+  baud, databits, pariteit en stopbits instelbaar; tekst- en hexweergave, tijdstempels,
+  versturen als tekst (met LF/CR/CR+LF) of als bytes (`0x48 0x69`), log opslaan.
+- **P2P-link** via [Trystero](https://github.com/dmotz/trystero) (WebRTC, signaling over
+  publieke Nostr-relays). Het toestel met de poort opent een kamer; een ander toestel,
+  ook op een ander netwerk, opent dezelfde kamer, ziet de data live en kan terugsturen.
+  Een wachtwoord versleutelt de kamer. Via *Link delen* gaat de kamer mee in het
+  `#`-deel van de URL, dat nooit naar een server gaat.
+- **Data-extractie** uit de stroom: JSON-regels, NMEA 0183 (GPS: GGA/RMC met checksum),
+  `sleutel=waarde` / `sleutel: waarde` en regels met alleen getallen. Per veld laatste
+  waarde, min, max en aantal; export als CSV.
+- **Service worker**: app installeerbaar op het startscherm en offline te openen.
 
-Opzet / ontwerpfase.
+## Browserondersteuning
+
+| Platform | Ondersteuning |
+| --- | --- |
+| Chrome / Edge op Windows, macOS, Linux, ChromeOS | volledig |
+| Chrome op Android 148+ | volledig (USB-OTG) |
+| Firefox, Safari, iOS | geen Web Serial; wel een kamer openen om mee te kijken |
+
+### Achtergrond
+
+Een service worker kan zelf geen seriële poort of WebRTC-verbinding openhouden; die
+API's bestaan daar niet. De verbinding leeft in de geopende pagina. Op Android pauzeert
+het systeem een tabblad dat lang op de achtergrond staat. Zet daarom *Scherm aan houden*
+aan als de link lang moet blijven lopen. Voor echt achtergrondgebruik met een gesloten
+scherm is later een dunne native schil (Android foreground service) nodig.
+
+## Ontwikkelen
+
+```sh
+npm test          # parser-tests (Node 22+)
+npm start         # lokaal serveren op http://localhost:8080
+```
+
+Geen build-stap: de app staat in `app/` als gewone ES-modules.
+
+```
+app/
+  index.html, styles.css, manifest.webmanifest, sw.js
+  js/app.js      UI en koppeling
+  js/serial.js   Web Serial
+  js/p2p.js      Trystero-kamer (acties rx, tx, meta)
+  js/parser.js   regel-parser en datastore
+test/            node:test
+```
+
+## Publiceren
+
+Elke push naar `main` draait de tests en zet `app/` op GitHub Pages
+(`.github/workflows/pages.yml`). Eenmalig instellen: **Settings › Pages › Source:
+GitHub Actions**. Daarna staat de app op `https://jaccohe.github.io/BaudScope/`.
