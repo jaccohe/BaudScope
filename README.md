@@ -47,36 +47,34 @@ Een browser kan geen ruwe TCP-verbinding openen, en de Waveshare RS232/485/422 T
 ETH (B) spreekt geen WebSocket. BaudScope kan het apparaat daarom op twee manieren
 bereiken. Configureer het apparaat met **Vircom** of via zijn webpagina (`http://<ip>`).
 
-### 1. MQTT via een broker (aanbevolen, werkt ook op telefoon en buiten de deur)
+### 1. MQTT via een eigen broker
 
 Het apparaat heeft een MQTT-gateway: wat er op de seriële poort binnenkomt, publiceert
 het ongewijzigd op een *publish-topic*, en wat het op zijn *subscribe-topic* ontvangt,
 stuurt het de seriële poort uit. BaudScope praat met dezelfde broker via MQTT over
-WebSocket (`wss://`). Het apparaat praat gewone MQTT (geen TLS).
+WebSocket.
 
-BaudScope maakt zelf een geheime **kanaalcode** (16 willekeurige tekens) en leidt daar
-de topics uit af (`bs/<code>/uit` en `bs/<code>/in`). Onder *Instellingen voor het
-apparaat* staan alle waarden die je letterlijk in Vircom (*MQTT Configuration*)
-overneemt, met kopieerknoppen: broker `broker.emqx.io`, poort `1883`, MQTT ID,
-publish- en subscribe-topic, QoS 0 en *Save publish* uit. Download de instellingen
-naar het apparaat en herstart het. Met **Delen** zet je het kanaal via een link of
-QR-code over naar een ander toestel, zonder de code over te tikken.
+**Publieke brokers (broker.emqx.io, test.mosquitto.org, HiveMQ enz.) zijn geblokkeerd.**
+Daar kan iedereen op `#` abonneren, elk topic zien en dan naar je seriële poort
+schrijven; een geheime topicnaam helpt niet. BaudScope verbindt alleen als:
 
-Op een publieke broker weigert BaudScope te verbinden als het kanaal niet veilig is:
-een te korte of voorspelbare code, een topic zonder geheim deel, `+`/`#`-wildcards, of
-hetzelfde topic voor ontvangen en versturen. Komt er 30 seconden na verbinden niets
-binnen, dan toont BaudScope wat je op het apparaat kunt controleren.
+- het adres `wss://` is (alleen een broker op dezelfde computer mag `ws://localhost`),
+- het geen bekende publieke broker is,
+- er een gebruikersnaam en wachtwoord zijn ingevuld,
+- de topics geen `+`/`#` bevatten en ontvangen en versturen verschillen.
 
-Wat niet te beveiligen valt, en wat BaudScope daarom in de app ook zegt:
+Draai dus een eigen broker (bijv. Mosquitto) in je eigen netwerk of VPN, met
+`allow_anonymous false`, een account voor het apparaat en een voor BaudScope, en een
+ACL die beide accounts alleen `bs/<kanaalcode>/#` geeft. Geef de broker een
+WebSocket-listener met een geldig TLS-certificaat voor de browser. Het apparaat zelf
+praat gewone MQTT zonder TLS (poort 1883); dat is alleen acceptabel binnen je eigen
+netwerk, dus stel die poort niet open naar internet.
 
-- Wie de kanaalcode kent, kan je data lezen én naar de seriële poort schrijven.
-- Het apparaat spreekt geen TLS. De data gaat onversleuteld van het apparaat naar de
-  broker, dus wie dat verkeer kan zien, kan meelezen en ook de code zien.
-- Sluit via een publieke broker niets aan dat schade kan doen als een vreemde er
-  commando's naar stuurt. Gebruik daarvoor een eigen broker in je eigen netwerk of VPN
-  (bijv. Mosquitto met een WebSocket-listener achter TLS, met wachtwoord), of de
-  WebSocket-brug hieronder. Een broker die alleen TLS spreekt (zoals HiveMQ Cloud) werkt
-  niet, omdat het apparaat geen TLS heeft.
+BaudScope maakt een kanaalcode en leidt daar de topics uit af (`bs/<code>/uit` en
+`bs/<code>/in`). Onder *Instellingen voor het apparaat* staan de waarden die je in Vircom
+(*MQTT Configuration*) overneemt, met kopieerknoppen. Download ze naar het apparaat en
+herstart het. Komt er 30 seconden na verbinden niets binnen, dan toont BaudScope wat je
+kunt controleren.
 
 ### 2. WebSocket-brug op je eigen computer (lokaal netwerk)
 
@@ -89,10 +87,13 @@ node tools/ws-bridge.mjs 192.168.1.200:4196
 
 In BaudScope: *Route: WebSocket-brug*, adres `ws://localhost:8765`. De brug luistert
 alleen op `127.0.0.1` en accepteert alleen pagina's van `jaccohe.github.io` en
-localhost (`--port`, `--host` en `--origin` passen dat aan). `websockify 8765 <ip>:<poort>`
-werkt ook. Chrome kan eenmalig toestemming vragen voor toegang tot het lokale netwerk.
+localhost; een verbinding zonder Origin (geen browser), ongemaskeerde frames, frames
+boven 1 MiB en meer dan 4 verbindingen tegelijk worden geweigerd. `--port` en `--origin`
+zijn instelbaar; het adres niet, zodat andere toestellen er nooit bij kunnen. Gebruik
+liever deze brug dan websockify, dat die controles standaard niet doet.
+Chrome kan eenmalig toestemming vragen voor toegang tot het lokale netwerk.
 Een `ws://`-adres op een ander toestel kan niet: de app draait op https en de browser
-blokkeert dan onbeveiligde verbindingen. Gebruik daarvoor MQTT.
+blokkeert dan onbeveiligde verbindingen. Gebruik daarvoor MQTT met een eigen broker.
 
 ## Ontwikkelen
 

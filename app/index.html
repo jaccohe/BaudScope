@@ -59,7 +59,7 @@
         <div class="row">
           <label class="grow">Route
             <select id="netMode">
-              <option value="mqtt" selected>MQTT via broker</option>
+              <option value="mqtt" selected>MQTT via eigen broker</option>
               <option value="ws">WebSocket-brug op deze computer</option>
             </select>
           </label>
@@ -69,9 +69,12 @@
         </div>
         <div class="mqttOnly">
           <div class="row">
+            <label class="grow">Gebruiker <input id="mqttUser" autocomplete="username" placeholder="account voor BaudScope"></label>
+            <label class="grow">Wachtwoord <input id="mqttPw" type="password" autocomplete="current-password"></label>
+          </div>
+          <div class="row">
             <label class="grow">Kanaalcode <input id="mqttCode" class="mono" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
             <button id="newCodeBtn" type="button" class="ghost" title="Nieuwe willekeurige code maken">Nieuw</button>
-            <button id="shareCodeBtn" type="button" class="ghost" title="Code naar een ander toestel overzetten">Delen</button>
           </div>
           <details id="deviceSetup" class="setup" open>
             <summary>Instellingen voor het apparaat (Vircom → MQTT)</summary>
@@ -87,11 +90,7 @@
             <div class="row">
               <label class="grow">Versturen naar topic <input id="txTopic" autocomplete="off" spellcheck="false" placeholder="uit de kanaalcode"></label>
             </div>
-            <div class="row">
-              <label class="grow">Gebruiker <input id="mqttUser" autocomplete="off" placeholder="optioneel"></label>
-              <label class="grow">Wachtwoord <input id="mqttPw" type="password" autocomplete="off" placeholder="optioneel"></label>
-            </div>
-            <p class="muted small">Laat de topics leeg om ze uit de kanaalcode af te leiden. Een eigen topic moet een stuk van minstens 16 willekeurige tekens bevatten.</p>
+            <p class="muted small">Laat de topics leeg om ze uit de kanaalcode af te leiden.</p>
           </details>
         </div>
         <p id="netHelp" class="muted small"></p>
@@ -155,8 +154,8 @@
   </dialog>
 
   <dialog id="qrDialog">
-    <h2 id="qrTitle">Kamer delen</h2>
-    <p id="qrHint" class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
+    <h2>Kamer delen</h2>
+    <p class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
     <div id="qrImage" class="qr"></div>
     <p id="qrRoom" class="small center"></p>
     <form method="dialog" class="row end"><button class="primary">Sluiten</button></form>

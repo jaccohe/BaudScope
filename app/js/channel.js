@@ -1,18 +1,22 @@
-// Kanaal op een (publieke) MQTT-broker: één geheime code waar BaudScope de topics
-// en de apparaat-instellingen uit afleidt. Wie de code kent, kan meelezen en naar
-// de seriële poort schrijven; de code is dus het enige "slot".
+// MQTT-kanaal op een EIGEN broker. Publieke brokers zijn bewust niet toegestaan:
+// daar kan iedereen op # abonneren, het topic zien en naar de seriële poort schrijven.
+// Een eigen broker met gebruikersnaam, wachtwoord en ACL in je eigen netwerk of VPN
+// is de enige MQTT-route die BaudScope aanbiedt.
 
 // Kleine letters en cijfers zonder i, l, o (niet te verwarren bij overtikken).
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // 31 tekens
-export const CODE_LENGTH = 16; // ~79 bits: niet te raden, en kort genoeg voor de velden van het apparaat
+export const CODE_LENGTH = 16;
 
-/** Bekende publieke brokers: iedereen kan er verbinden en elk topic lezen. */
-export const PUBLIC_BROKERS = {
-  'broker.emqx.io': { tcpPort: 1883 },
-  'test.mosquitto.org': { tcpPort: 1883 },
-  'broker.hivemq.com': { tcpPort: 1883 },
-  'public.mqtthq.com': { tcpPort: 1883 },
-};
+/** Bekende publieke brokers: iedereen kan er verbinden en alle topics lezen. */
+export const PUBLIC_BROKERS = [
+  'broker.emqx.io',
+  'test.mosquitto.org',
+  'broker.hivemq.com',
+  'broker.mqttdashboard.com',
+  'public.mqtthq.com',
+  'mqtt.eclipseprojects.io',
+  'test.mqtt.io',
+];
 
 export function generateCode(random = (n) => crypto.getRandomValues(new Uint8Array(n))) {
   let out = '';
@@ -27,14 +31,6 @@ export function generateCode(random = (n) => crypto.getRandomValues(new Uint8Arr
 /** Maakt een getypte code schoon: kleine letters, spaties en streepjes weg. */
 export const normalizeCode = (code) => String(code ?? '').toLowerCase().replace(/[\s-]/g, '');
 
-export function codeProblem(code) {
-  if (!code) return 'Er is geen kanaalcode.';
-  if (code.length < CODE_LENGTH) return `De kanaalcode is te kort (${code.length} tekens, minimaal ${CODE_LENGTH}). Druk op Nieuw.`;
-  if (!/^[a-z0-9]+$/.test(code)) return 'De kanaalcode mag alleen letters en cijfers bevatten.';
-  if (new Set(code).size < 8) return 'De kanaalcode is te voorspelbaar. Druk op Nieuw.';
-  return null;
-}
-
 /** Topics zoals het apparaat ze ziet: het apparaat publiceert op uit en luistert op in. */
 export const topicsFor = (code) => ({ deviceOut: `bs/${code}/uit`, deviceIn: `bs/${code}/in` });
 
@@ -42,62 +38,55 @@ export function brokerHost(url) {
   try { return new URL(url).hostname.toLowerCase(); } catch { return ''; }
 }
 
-export const isPublicBroker = (url) => brokerHost(url) in PUBLIC_BROKERS;
+export const isPublicBroker = (url) => {
+  const host = brokerHost(url);
+  return PUBLIC_BROKERS.some((p) => host === p || host.endsWith(`.${p}`));
+};
 
-/** Heeft het topic een stuk dat lang en willekeurig genoeg is om niet geraden te worden? */
-export function topicIsSecret(topic) {
-  return topic.split('/').some((seg) => seg.length >= CODE_LENGTH && new Set(seg).size >= 8);
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+
+/** Redenen om niet te verbinden met deze broker. Leeg = in orde. */
+export function brokerProblems({ url, username, password }) {
+  const problems = [];
+  let u;
+  try { u = new URL(url); } catch { return ['Vul het adres van je eigen broker in, bijv. wss://mqtt.thuis.nl:8884/mqtt.']; }
+  if (u.protocol !== 'wss:' && !(u.protocol === 'ws:' && LOCAL.test(u.hostname))) {
+    problems.push('Gebruik wss:// (versleuteld). Alleen een broker op deze computer zelf mag ws:// zijn.');
+  }
+  if (isPublicBroker(url)) {
+    problems.push(`${u.hostname} is een publieke broker. Daar kan iedereen alle topics zien en naar je seriële poort schrijven, dus BaudScope verbindt er niet mee. Gebruik een eigen broker.`);
+  }
+  if (!username || !password) {
+    problems.push('Vul gebruikersnaam en wachtwoord in. Een broker zonder login laat iedereen in je netwerk naar de poort schrijven.');
+  }
+  return problems;
 }
 
-/**
- * Controleert de topics voor een verbinding. Geeft een lijst met problemen;
- * bij een publieke broker blokkeert elk probleem de verbinding.
- */
+/** Controleert de topics. Leeg = in orde. */
 export function checkTopics({ rxTopic, txTopic }) {
   const problems = [];
   if (!rxTopic) problems.push('Er is geen topic om op te ontvangen.');
+  if (!txTopic) problems.push('Er is geen topic om naar te versturen.');
   if (/[+#]/.test(rxTopic) || /[+#]/.test(txTopic)) {
-    problems.push('Topics mogen geen + of # bevatten: daarmee lees je ook berichten van anderen mee.');
+    problems.push('Topics mogen geen + of # bevatten: daarmee lees je ook berichten van andere apparaten mee.');
   }
   if (rxTopic && rxTopic === txTopic) {
-    problems.push('Ontvangen en versturen gebruiken hetzelfde topic: je ziet dan je eigen berichten terug en het apparaat stuurt zijn eigen data terug naar de poort.');
-  }
-  for (const t of new Set([rxTopic, txTopic])) {
-    if (t && !/[+#]/.test(t) && !topicIsSecret(t)) problems.push(`Topic "${t}" is te raden. Gebruik de kanaalcode, of een eigen topic met minstens ${CODE_LENGTH} willekeurige tekens.`);
+    problems.push('Ontvangen en versturen gebruiken hetzelfde topic: het apparaat stuurt dan zijn eigen data terug naar de poort.');
   }
   return problems;
 }
 
 /** De instellingen die je letterlijk in Vircom (MQTT Configuration) overneemt. */
 export function deviceSettings(url, code) {
-  const host = brokerHost(url);
-  const known = PUBLIC_BROKERS[host];
   const { deviceOut, deviceIn } = topicsFor(code);
   return [
-    { label: 'MQTT-server', value: host || '—' },
-    { label: 'Poort (target port)', value: String(known?.tcpPort ?? 1883), note: known ? '' : 'de gewone MQTT-poort van je broker, niet de WebSocket-poort' },
+    { label: 'MQTT-server', value: brokerHost(url) || '—', note: 'je broker, zoals het apparaat hem in je netwerk bereikt' },
+    { label: 'Poort (target port)', value: '1883', note: 'de gewone MQTT-poort van je broker, niet de WebSocket-poort' },
     { label: 'MQTT ID', value: `bs-${code}-dev` },
-    { label: 'Gebruiker / wachtwoord', value: '', note: known ? 'leeg laten' : 'zoals je broker vraagt' },
+    { label: 'Gebruiker / wachtwoord', value: '', note: 'een eigen account voor het apparaat, dat via de ACL alleen deze twee topics mag gebruiken' },
     { label: 'Publish topic', value: deviceOut },
     { label: 'Subscribe topic', value: deviceIn },
     { label: 'QoS (subscribe en publish)', value: '0' },
     { label: 'Save publish / retain', value: 'uit', note: 'anders blijft je laatste data op de broker staan' },
   ];
-}
-
-/** Link waarmee een ander toestel hetzelfde kanaal opent. Alles staat na #, dus het gaat nooit naar een server. */
-export function channelLink(base, code, url, defaultUrl) {
-  const params = new URLSearchParams({ kanaal: code });
-  if (url && url !== defaultUrl) params.set('broker', url);
-  return `${base}#${params}`;
-}
-
-export function parseChannelLink(text) {
-  try {
-    const params = new URLSearchParams(new URL(text).hash.slice(1));
-    const code = normalizeCode(params.get('kanaal'));
-    return code ? { code, url: params.get('broker') || '' } : null;
-  } catch {
-    return null;
-  }
 }

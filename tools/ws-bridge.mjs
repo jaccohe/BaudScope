@@ -11,9 +11,13 @@
 //
 // Daarna in BaudScope: Bron = Netwerk, Route = WebSocket-brug, URL ws://localhost:8765.
 //
-// Standaard luistert de brug alleen op 127.0.0.1 en accepteert hij alleen pagina's
-// van jaccohe.github.io en localhost, zodat een willekeurige website je apparaat
-// niet kan bereiken.
+// Veiligheid:
+//  - de brug luistert alleen op 127.0.0.1 (niet instelbaar), dus andere toestellen
+//    in je netwerk kunnen er niet bij;
+//  - alleen pagina's van jaccohe.github.io en localhost mogen verbinden; een
+//    verbinding zonder Origin-header (geen browser) wordt geweigerd;
+//  - frames groter dan 1 MiB, ongemaskeerde clientframes en meer dan 4 gelijktijdige
+//    verbindingen worden geweigerd.
 
 import http from 'node:http';
 import net from 'node:net';
@@ -27,17 +31,23 @@ const opt = (name, def) => {
   return v;
 };
 const port = Number(opt('port', 8765));
-const host = opt('host', '127.0.0.1');
+const host = '127.0.0.1';
+const MAX_FRAME = 1024 * 1024;
+const MAX_CONNECTIONS = 4;
+if (args.includes('--host')) {
+  console.error('--host bestaat niet meer: de brug luistert alleen op 127.0.0.1, zodat andere toestellen er niet bij kunnen.');
+  process.exit(1);
+}
 const origins = (opt('origin', 'https://jaccohe.github.io')).split(',');
 const target = args[0];
 
 if (!target || !/^[^:]+:\d+$/.test(target)) {
-  console.error('Gebruik: node tools/ws-bridge.mjs <ip-apparaat>:<tcp-poort> [--port 8765] [--host 127.0.0.1] [--origin https://...]');
+  console.error('Gebruik: node tools/ws-bridge.mjs <ip-apparaat>:<tcp-poort> [--port 8765] [--origin https://...]');
   process.exit(1);
 }
 const [targetHost, targetPort] = [target.split(':')[0], Number(target.split(':')[1])];
 
-const originAllowed = (o) => !o || origins.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+const originAllowed = (o) => !!o && (origins.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
 
 // ---------- WebSocket-frames (RFC 6455) ----------
 
@@ -50,7 +60,7 @@ function frame(opcode, payload) {
   return Buffer.concat([head, payload]);
 }
 
-/** Leest complete frames uit buf; geeft { frames, rest }. */
+/** Leest complete frames uit buf; geeft { frames, rest, error }. */
 function readFrames(buf) {
   const frames = [];
   let off = 0;
@@ -61,7 +71,9 @@ function readFrames(buf) {
     let p = off + 2;
     if (len === 126) { if (buf.length < p + 2) break; len = buf.readUInt16BE(p); p += 2; }
     else if (len === 127) { if (buf.length < p + 8) break; len = Number(buf.readBigUInt64BE(p)); p += 8; }
+    if (len > MAX_FRAME) return { frames, rest: buf.subarray(off), error: 'frame te groot' };
     const masked = !!(b1 & 0x80);
+    if (!masked) return { frames, rest: buf.subarray(off), error: 'ongemaskeerd frame' };
     const mask = masked ? buf.subarray(p, p + 4) : null;
     if (masked) p += 4;
     if (buf.length < p + len) break;
@@ -70,8 +82,10 @@ function readFrames(buf) {
     frames.push({ fin: !!(b0 & 0x80), opcode: b0 & 0x0f, payload });
     off = p + len;
   }
-  return { frames, rest: buf.subarray(off) };
+  return { frames, rest: buf.subarray(off), error: null };
 }
+
+let connections = 0;
 
 // ---------- Server ----------
 
@@ -88,6 +102,12 @@ server.on('upgrade', (req, socket) => {
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
     return;
   }
+  if (connections >= MAX_CONNECTIONS) {
+    console.warn('Geweigerd: te veel verbindingen');
+    socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+    return;
+  }
+  connections++;
   const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   const protos = (req.headers['sec-websocket-protocol'] || '').split(',').map((s) => s.trim());
   const proto = protos.includes('binary') ? 'Sec-WebSocket-Protocol: binary\r\n' : '';
@@ -103,6 +123,7 @@ server.on('upgrade', (req, socket) => {
   const shutdown = (why) => {
     if (closed) return;
     closed = true;
+    connections--;
     console.log(`Gesloten: ${who}${why ? ` (${why})` : ''}`);
     try { socket.end(frame(0x8, Buffer.alloc(0))); } catch { /* al dicht */ }
     tcp.destroy();
@@ -114,19 +135,21 @@ server.on('upgrade', (req, socket) => {
 
   socket.on('data', (d) => {
     buf = Buffer.concat([buf, d]);
-    const { frames, rest } = readFrames(buf);
+    const { frames, rest, error } = readFrames(buf);
     buf = Buffer.from(rest);
+    if (buf.length > MAX_FRAME + 14) { shutdown('te veel data in één frame'); return; }
     for (const f of frames) {
       if (f.opcode === 0x8) { shutdown(); return; }
       if (f.opcode === 0x9) socket.write(frame(0xa, f.payload));
       else if (f.opcode <= 0x2 && f.payload.length) tcp.write(f.payload);
     }
+    if (error) shutdown(error);
   });
   socket.on('error', () => shutdown());
   socket.on('close', () => shutdown());
 });
 
 server.listen(port, host, () => {
-  console.log(`BaudScope-brug luistert op ws://${host === '0.0.0.0' ? 'localhost' : host}:${port} -> ${target}`);
+  console.log(`BaudScope-brug luistert op ws://${host}:${port} -> ${target}`);
   console.log(`Toegestane pagina's: ${origins.join(', ')} en localhost`);
 });
