@@ -19,6 +19,7 @@ header {
 h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
 h2 { margin: 0 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .badges { display: flex; gap: 6px; }
+button.badge { min-height: 0; background: transparent; cursor: pointer; }
 .badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); }
 .badge.on { color: var(--ok); border-color: var(--ok); }
 .badge.off { color: var(--muted); }
@@ -66,7 +67,7 @@ th { color: var(--muted); font-weight: 500; }
 code { font-family: var(--mono); font-size: 12px; }
 dialog {
   background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
-  padding: 16px; width: min(92vw, 380px);
+  padding: 16px; width: min(92vw, 420px);
 }
 dialog::backdrop { background: rgb(2 6 23 / .75); }
 .qr { background: #fff; border-radius: 8px; padding: 8px; }

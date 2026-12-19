@@ -6,7 +6,7 @@ import { qrSvg, scanQr, parseRoomLink } from './qr.js';
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
   'serialBadge', 'p2pBadge', 'support', 'baud', 'dataBits', 'parity', 'stopBits', 'connectBtn', 'wakeLock',
-  'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage', 'qrRoom',
+  'p2pDialog', 'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage', 'qrRoom',
   'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
 ].map((id) => [id, $(id)]));
@@ -267,6 +267,7 @@ async function leaveRoom() {
 }
 
 els.p2pBtn.addEventListener('click', () => (p2p.active ? leaveRoom() : joinRoom()));
+els.p2pBadge.addEventListener('click', () => els.p2pDialog.showModal());
 
 function roomUrl() {
   const params = new URLSearchParams({ room: els.roomId.value.trim() });
