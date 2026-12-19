@@ -1,7 +1,10 @@
 // P2P-link via Trystero (WebRTC, signaling over publieke Nostr-relays).
 // Geen eigen server: peers vinden elkaar via appId + kamernaam (+ wachtwoord).
+// Trystero staat lokaal in vendor/ (zie trystero.LICENSE): geen code van een CDN.
 
-const TRYSTERO_URL = 'https://esm.sh/trystero@0.27.0';
+const TRYSTERO_URL = '../vendor/trystero.mjs';
+// Grootste bericht dat we van een peer aannemen (Trystero staat standaard 256 MB toe).
+const MAX_RECEIVE_BYTES = 1024 * 1024;
 const APP_ID = 'github.com/jaccohe/BaudScope';
 
 export class P2PLink extends EventTarget {
@@ -16,7 +19,7 @@ export class P2PLink extends EventTarget {
   async join(roomId, password) {
     if (this.room) await this.leave();
     const { joinRoom } = await import(TRYSTERO_URL);
-    const config = { appId: APP_ID };
+    const config = { appId: APP_ID, maxReceiveBytes: MAX_RECEIVE_BYTES };
     if (password) config.password = password;
     this.room = joinRoom(config, roomId);
 
