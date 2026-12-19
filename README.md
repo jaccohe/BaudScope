@@ -15,11 +15,14 @@ wordt gehost op GitHub Pages.
 - **P2P-link** via [Trystero](https://github.com/dmotz/trystero) (WebRTC, signaling over
   publieke Nostr-relays), te openen via de knop **P2P** rechtsboven. Het toestel met
   de poort opent een kamer; een ander toestel,
-  ook op een ander netwerk, opent dezelfde kamer, ziet de data live en kan terugsturen.
-  Een wachtwoord versleutelt de kamer. Delen kan via *Link delen* of via een
-  **QR-code**: de host toont de code, het andere toestel scant hem met *Scan QR*
-  (of met de gewone camera-app) en komt meteen in de kamer. Kamer en wachtwoord
-  staan in het `#`-deel van de URL, dat nooit naar een server gaat.
+  ook op een ander netwerk, opent dezelfde kamer en ziet de data live. Terugsturen naar
+  de poort mag pas als de host *Peers mogen naar mijn poort schrijven* aanzet.
+  Een wachtwoord beschermt de kamer; *Willekeurig* maakt een kamernaam en een sterk
+  wachtwoord. Delen kan via *Link delen* of via een **QR-code**: de host toont de code,
+  het andere toestel scant hem met *Scan QR* (of opent de link en drukt op *Kamer openen*).
+  Kamer en wachtwoord staan in het `#`-deel van de URL, dat nooit naar een server gaat.
+  Trystero staat lokaal in `app/vendor/` (geen CDN), en een Content-Security-Policy staat
+  alleen eigen scripts toe.
 - **Data-extractie** uit de stroom: JSON-regels, NMEA 0183 (GPS: GGA/RMC met checksum),
   `sleutel=waarde` / `sleutel: waarde` en regels met alleen getallen. Per veld laatste
   waarde, min, max en aantal; export als CSV.

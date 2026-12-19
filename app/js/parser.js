@@ -99,6 +99,16 @@ function flatten(obj, prefix = '', out = {}) {
   return out;
 }
 
+/**
+ * Eén CSV-cel. Tekst uit de seriële poort of van een peer die begint met = + - @ (of tab/CR)
+ * zou Excel/LibreOffice als formule uitvoeren; zet er dan een ' voor. Getallen blijven getallen.
+ */
+export function csvCell(c) {
+  let s = String(c ?? '');
+  if (typeof c !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
 /** Houdt per veld de laatste waarde en eenvoudige statistiek bij. */
 export class DataStore {
   constructor() { this.fields = new Map(); }
@@ -119,7 +129,7 @@ export class DataStore {
   toCsv() {
     const rows = [['veld', 'laatste', 'min', 'max', 'aantal']];
     for (const f of this.fields.values()) rows.push([f.name, f.last, f.min ?? '', f.max ?? '', f.count]);
-    return rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    return rows.map((r) => r.map(csvCell).join(',')).join('\n');
   }
   clear() { this.fields.clear(); }
 }

@@ -15,6 +15,7 @@ const els = Object.fromEntries([
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
   'source', 'serialFields', 'netFields', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttPw', 'netHelp',
   'mqttCode', 'newCodeBtn', 'deviceSettings', 'deviceSetup', 'mqttWarn',
+  'randomRoomBtn', 'peerWrite',
 ].map((id) => [id, $(id)]));
 
 const serial = new SerialLink();
@@ -43,6 +44,8 @@ const persist = () => localStorage.setItem('baudscope', JSON.stringify({
 if (!els.mqttCode.value) { els.mqttCode.value = generateCode(); persist(); }
 
 // Kamer uit de link (#room=...&pw=...). Het deel na # gaat nooit naar een server.
+// Niet automatisch binnengaan: een link van een vreemde zou je anders stil in diens
+// kamer zetten. We vullen de velden in en laten de gebruiker zelf op Kamer openen drukken.
 const hash = new URLSearchParams(location.hash.slice(1));
 
 const joinFromLink = !!hash.get('room');
@@ -51,6 +54,19 @@ if (joinFromLink) {
   els.roomPw.value = hash.get('pw') || '';
   history.replaceState(null, '', location.pathname + location.search);
 }
+
+// Willekeurige kamer en wachtwoord: niet te raden, ook niet offline.
+const RANDOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // 31 tekens, geen i/l/o
+function randomString(length) {
+  let out = '';
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < 248 && out.length < length) out += RANDOM_ALPHABET[b % 31]; // 248 = 8 * 31: geen scheve verdeling
+    }
+  }
+  return out;
+}
+const MIN_PW = 12;
 
 // ---------- Terminal ----------
 const MAX_ENTRIES = 4000;
@@ -171,8 +187,9 @@ net.addEventListener('error', (e) => sys(`Netwerkfout: ${e.detail?.message ?? e.
 
 /** Wat peers en de badge over de open bron te zien krijgen. */
 function linkMeta() {
-  if (serial.connected) return { serial: true, baud: Number(els.baud.value), label: `${els.baud.value} baud` };
-  if (net.connected) return { serial: true, label: net.label };
+  const write = els.peerWrite.checked;
+  if (serial.connected) return { serial: true, baud: Number(els.baud.value), label: `${els.baud.value} baud`, write };
+  if (net.connected) return { serial: true, label: net.label, write };
   return { serial: false };
 }
 
@@ -397,8 +414,17 @@ els.sendForm.addEventListener('submit', async (e) => {
 
 // ---------- P2P ----------
 p2p.addEventListener('rx', (e) => { if (!link()) onReceived(e.detail.data); });
+const refusedPeers = new Set();
 p2p.addEventListener('tx', async (e) => {
   if (!link()) return;
+  if (!els.peerWrite.checked) {
+    // Standaard kijken peers alleen mee; één melding per peer.
+    if (!refusedPeers.has(e.detail.peerId)) {
+      refusedPeers.add(e.detail.peerId);
+      sys('Een peer probeerde naar de poort te schrijven; geweigerd. Zet "Peers mogen naar mijn poort schrijven" aan om dat toe te staan.');
+    }
+    return;
+  }
   try {
     await link().write(e.detail.data);
     addEntry({ kind: 'tx', bytes: e.detail.data, time: Date.now() });
@@ -406,7 +432,8 @@ p2p.addEventListener('tx', async (e) => {
 });
 p2p.addEventListener('meta', (e) => {
   const m = e.detail.data;
-  if (m?.serial !== undefined) sys(m.serial ? `Host verbonden (${m.label ?? `${m.baud} baud`})` : 'Host heeft geen poort open');
+  if (m?.serial !== undefined) sys(m.serial ? `Host verbonden (${String(m.label ?? `${Number(m.baud) || '?'} baud`).slice(0, 60)})` : 'Host heeft geen poort open');
+  if (m?.serial && m.write === false) sys('Je kijkt alleen mee: de host staat niet toe dat peers naar de poort schrijven');
 });
 p2p.addEventListener('peers', (e) => {
   const { count, joined, left } = e.detail;
@@ -416,13 +443,15 @@ p2p.addEventListener('peers', (e) => {
     sys('Peer verbonden');
     if (link()) p2p.meta(linkMeta(), joined);
   }
-  if (left) sys('Peer vertrokken');
+  if (left) { sys('Peer vertrokken'); refusedPeers.delete(left); }
 });
 p2p.addEventListener('error', (e) => sys(`P2P-fout: ${e.detail?.message ?? e.detail}`));
 
 async function joinRoom() {
   const room = els.roomId.value.trim();
   if (!room) { els.roomId.focus(); return; }
+  if (!els.roomPw.value) sys('Let op: kamer zonder wachtwoord. Iedereen die de kamernaam raadt, kan meekijken.');
+  else if (els.roomPw.value.length < MIN_PW) sys(`Let op: kort wachtwoord. Gebruik er een van minstens ${MIN_PW} tekens, of druk op Willekeurig.`);
   els.p2pBtn.disabled = true;
   try {
     await p2p.join(room, els.roomPw.value);
@@ -450,6 +479,16 @@ async function leaveRoom() {
 
 els.p2pBtn.addEventListener('click', () => (p2p.active ? leaveRoom() : joinRoom()));
 els.p2pBadge.addEventListener('click', () => els.p2pDialog.showModal());
+els.randomRoomBtn.addEventListener('click', () => {
+  if (p2p.active) { sys('Verlaat eerst de kamer'); return; }
+  els.roomId.value = `bs-${randomString(10)}`;
+  els.roomPw.value = randomString(16);
+  persist();
+});
+els.peerWrite.addEventListener('change', () => {
+  sys(els.peerWrite.checked ? 'Peers mogen nu naar de poort schrijven' : 'Peers kijken alleen mee');
+  if (link()) p2p.meta(linkMeta());
+});
 
 function roomUrl() {
   const params = new URLSearchParams({ room: els.roomId.value.trim() });
@@ -536,4 +575,8 @@ if ('serviceWorker' in navigator) {
 }
 
 sys('BaudScope klaar');
-if (joinFromLink) joinRoom();
+if (joinFromLink) {
+  sys(`Link voor kamer "${els.roomId.value}" geopend. Druk op Kamer openen om binnen te gaan.`);
+  els.p2pDialog.showModal();
+  els.p2pBtn.focus();
+}

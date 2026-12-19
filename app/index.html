@@ -2,6 +2,9 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
+  <!-- Alleen eigen code; verbindingen naar de eigen site en wss:// (Nostr-relays voor P2P). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
   <meta name="description" content="Seriële terminal met P2P-link en data-extractie">
@@ -139,8 +142,14 @@
   <dialog id="p2pDialog">
     <h2>P2P-link</h2>
     <div class="row">
-      <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="bijv. werkplaats-7"></label>
-      <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="optioneel"></label>
+      <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="druk op Willekeurig"></label>
+      <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="sterk aanbevolen"></label>
+    </div>
+    <div class="row">
+      <button id="randomRoomBtn" type="button" class="ghost" title="Willekeurige kamer en sterk wachtwoord maken">Willekeurig</button>
+    </div>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="peerWrite"> Peers mogen naar mijn poort schrijven</label>
     </div>
     <div class="row">
       <button id="p2pBtn">Kamer openen</button>
@@ -149,7 +158,7 @@
       <button id="scanBtn">Scan QR</button>
       <span id="peerCount" class="muted"></span>
     </div>
-    <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Wat je daar verstuurt, gaat naar de poort.</p>
+    <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Peers kijken alleen mee, tenzij je hierboven toestaat dat ze naar je poort schrijven. Wie de kamernaam en het wachtwoord kent, komt binnen: gebruik daarom <b>Willekeurig</b>.</p>
     <form method="dialog" class="row end"><button>Sluiten</button></form>
   </dialog>
 

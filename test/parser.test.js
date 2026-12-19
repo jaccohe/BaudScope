@@ -52,3 +52,12 @@ test('DataStore houdt min/max/laatste bij', () => {
   assert.deepEqual([f.last, f.min, f.max, f.count], [2, 1, 3, 3]);
   assert.match(d.toCsv(), /"t","2","1","3","3"/);
 });
+
+test('CSV-export zet formules uit seriële data onschadelijk', () => {
+  const store = new DataStore();
+  store.add({ format: 'kv', values: { cmd: '=HYPERLINK("http://x")', neg: -5, at: '@SUM(A1)' } });
+  const csv = store.toCsv();
+  assert.match(csv, /"'=HYPERLINK\(""http:\/\/x""\)"/);
+  assert.match(csv, /"'@SUM\(A1\)"/);
+  assert.match(csv, /"neg","-5","-5","-5","1"/);
+});
