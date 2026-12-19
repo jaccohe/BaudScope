@@ -10,7 +10,7 @@ import { qrSvg, scanQr, parseRoomLink } from './qr.js';
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
   'serialBadge', 'p2pBadge', 'support', 'baud', 'dataBits', 'parity', 'stopBits', 'connectBtn', 'wakeLock',
-  'p2pDialog', 'p2pBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage',
+  'p2pDialog', 'p2pBtn', 'qrBtn', 'shareBtn', 'scanBtn', 'qrDialog', 'qrImage',
   'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
   'source', 'serialFields', 'netFields', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttPw', 'netHelp',
@@ -456,7 +456,7 @@ async function joinRoom(target) {
     currentRoom = target;
     pendingRoom = null;
     els.p2pBtn.textContent = 'Kamer verlaten';
-    els.qrBtn.disabled = false;
+    els.shareBtn.disabled = els.qrBtn.disabled = false;
     setBadge(els.p2pBadge, true, 'P2P: 0');
     els.peerCount.textContent = 'wachten op peers…';
     sys('Kamer geopend');
@@ -474,15 +474,19 @@ async function leaveRoom() {
   await p2p.leave();
   currentRoom = null;
   els.p2pBtn.textContent = 'Kamer openen';
-  els.qrBtn.disabled = true;
+  els.shareBtn.disabled = els.qrBtn.disabled = true;
   sys('Kamer verlaten');
   updateWakeLock();
 }
 
+function roomUrl() {
+  const params = new URLSearchParams({ room: currentRoom.room, pw: currentRoom.pw });
+  return `${location.origin}${location.pathname}#${params}`;
+}
+
 function showQr() {
   if (!currentRoom) return;
-  const params = new URLSearchParams({ room: currentRoom.room, pw: currentRoom.pw });
-  els.qrImage.innerHTML = qrSvg(`${location.origin}${location.pathname}#${params}`);
+  els.qrImage.innerHTML = qrSvg(roomUrl());
   els.qrDialog.showModal();
 }
 
@@ -528,6 +532,15 @@ els.scanBtn.addEventListener('click', async () => {
 });
 els.scanDialog.addEventListener('close', () => scanAbort?.abort());
 
+els.shareBtn.addEventListener('click', async () => {
+  if (!currentRoom) return;
+  const url = roomUrl();
+  try {
+    if (navigator.share) await navigator.share({ title: 'BaudScope-kamer', url });
+    else { await navigator.clipboard.writeText(url); sys('Link gekopieerd'); }
+  } catch { /* geannuleerd */ }
+});
+
 // ---------- Scherm aan houden ----------
 let wakeLock = null;
 async function updateWakeLock() {
@@ -564,7 +577,7 @@ if ('serviceWorker' in navigator) {
 
 sys('BaudScope klaar');
 if (pendingRoom) {
-  sys('QR-code van een kamer geopend. Druk op Deelnemen om binnen te gaan.');
+  sys('Kamerlink geopend. Druk op Deelnemen om binnen te gaan.');
   els.p2pBtn.textContent = 'Deelnemen';
   els.p2pDialog.showModal();
   els.p2pBtn.focus();

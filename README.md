@@ -17,7 +17,8 @@ wordt gehost op GitHub Pages.
   de poort drukt op *Kamer openen*: BaudScope maakt een willekeurige kamer met een sterk
   wachtwoord en toont meteen de **QR-code**. Een ander toestel, ook op een ander netwerk,
   scant die met *Scan QR* (of met de camera-app en drukt dan op *Deelnemen*) en ziet de
-  data live. Er zijn geen invulvelden: verbinden gaat alleen via de QR-code.
+  data live. Via *Link delen* kan de host dezelfde kamer ook als link sturen; wie die
+  opent, drukt op *Deelnemen*. Er zijn geen invulvelden voor kamer of wachtwoord.
   Terugsturen naar de poort mag pas als de host *Peers mogen naar mijn poort schrijven* aanzet.
   Kamer en wachtwoord staan in het `#`-deel van de URL, dat nooit naar een server gaat.
   Trystero staat lokaal in `app/vendor/` (geen CDN), en een Content-Security-Policy staat
