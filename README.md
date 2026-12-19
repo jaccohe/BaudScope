@@ -14,12 +14,11 @@ wordt gehost op GitHub Pages.
   [Netwerkbron](#netwerkbron-waveshare).
 - **P2P-link** via [Trystero](https://github.com/dmotz/trystero) (WebRTC, signaling over
   publieke Nostr-relays), te openen via de knop **P2P** rechtsboven. Het toestel met
-  de poort opent een kamer; een ander toestel,
-  ook op een ander netwerk, opent dezelfde kamer en ziet de data live. Terugsturen naar
-  de poort mag pas als de host *Peers mogen naar mijn poort schrijven* aanzet.
-  Een wachtwoord beschermt de kamer; *Willekeurig* maakt een kamernaam en een sterk
-  wachtwoord. Delen kan via *Link delen* of via een **QR-code**: de host toont de code,
-  het andere toestel scant hem met *Scan QR* (of opent de link en drukt op *Kamer openen*).
+  de poort drukt op *Kamer openen*: BaudScope maakt een willekeurige kamer met een sterk
+  wachtwoord en toont meteen de **QR-code**. Een ander toestel, ook op een ander netwerk,
+  scant die met *Scan QR* (of met de camera-app en drukt dan op *Deelnemen*) en ziet de
+  data live. Er zijn geen invulvelden: verbinden gaat alleen via de QR-code.
+  Terugsturen naar de poort mag pas als de host *Peers mogen naar mijn poort schrijven* aanzet.
   Kamer en wachtwoord staan in het `#`-deel van de URL, dat nooit naar een server gaat.
   Trystero staat lokaal in `app/vendor/` (geen CDN), en een Content-Security-Policy staat
   alleen eigen scripts toe.

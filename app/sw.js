@@ -2,7 +2,7 @@
 // Let op: een service worker kan zelf geen seriële poort of WebRTC-verbinding
 // openhouden (die API's bestaan daar niet). Die draaien in de pagina.
 
-const VERSION = 'baudscope-v5';
+const VERSION = 'baudscope-v6';
 const SHELL = [
   './',
   './index.html',
