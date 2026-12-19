@@ -1,4 +1,5 @@
 import { SerialLink, serialSupported } from './serial.js';
+import { NetLink } from './net.js';
 import { P2PLink } from './p2p.js';
 import { LineSplitter, parseLine, DataStore } from './parser.js';
 import { qrSvg, scanQr, parseRoomLink } from './qr.js';
@@ -9,9 +10,13 @@ const els = Object.fromEntries([
   'p2pDialog', 'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage', 'qrRoom',
   'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
+  'source', 'serialFields', 'netFields', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttPw', 'netHelp',
 ].map((id) => [id, $(id)]));
 
 const serial = new SerialLink();
+const net = new NetLink();
+/** De bron die nu open is (seriële poort of netwerk), of null. */
+const link = () => (serial.connected ? serial : net.connected ? net : null);
 const p2p = new P2PLink();
 const splitter = new LineSplitter();
 const store = new DataStore();
@@ -19,7 +24,8 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 // ---------- Instellingen bewaren ----------
-const SETTINGS = ['baud', 'dataBits', 'parity', 'stopBits', 'roomId', 'lineEnd'];
+const SETTINGS = ['baud', 'dataBits', 'parity', 'stopBits', 'roomId', 'lineEnd',
+  'source', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser'];
 const CHECKS = ['hexView', 'timestamps', 'autoscroll', 'wakeLock'];
 const saved = JSON.parse(localStorage.getItem('baudscope') || '{}');
 SETTINGS.forEach((k) => { if (saved[k] != null) els[k].value = saved[k]; });
@@ -147,23 +153,94 @@ function onReceived(bytes) {
   ingest(bytes);
 }
 
-serial.addEventListener('data', (e) => {
-  onReceived(e.detail);
-  p2p.rx(e.detail); // doorgeven aan peers
-});
+for (const src of [serial, net]) {
+  src.addEventListener('data', (e) => {
+    onReceived(e.detail);
+    p2p.rx(e.detail); // doorgeven aan peers
+  });
+}
 serial.addEventListener('error', (e) => sys(`Leesfout: ${e.detail.message}`));
-serial.addEventListener('status', (e) => {
-  const { connected } = e.detail;
-  setBadge(els.serialBadge, connected, connected ? `Serieel: ${els.baud.value}` : 'Serieel: uit');
-  els.connectBtn.textContent = connected ? 'Verbreken' : 'Verbinden';
-  sys(connected ? `Verbonden op ${els.baud.value} baud` : 'Poort gesloten');
-  p2p.meta({ serial: connected, baud: Number(els.baud.value) });
+net.addEventListener('error', (e) => sys(`Netwerkfout: ${e.detail?.message ?? e.detail}`));
+
+/** Wat peers en de badge over de open bron te zien krijgen. */
+function linkMeta() {
+  if (serial.connected) return { serial: true, baud: Number(els.baud.value), label: `${els.baud.value} baud` };
+  if (net.connected) return { serial: true, label: net.label };
+  return { serial: false };
+}
+
+function onLinkStatus() {
+  const m = linkMeta();
+  const name = els.source.value === 'net' ? 'Netwerk' : 'Serieel';
+  setBadge(els.serialBadge, m.serial, m.serial ? (net.connected ? `Netwerk: ${net.mode.toUpperCase()}` : `Serieel: ${els.baud.value}`) : `${name}: uit`);
+  els.connectBtn.textContent = m.serial ? 'Verbreken' : 'Verbinden';
+  els.source.disabled = m.serial;
+  p2p.meta(m);
   updateWakeLock();
+}
+
+serial.addEventListener('status', (e) => {
+  sys(e.detail.connected ? `Verbonden op ${els.baud.value} baud` : 'Poort gesloten');
+  onLinkStatus();
 });
+net.addEventListener('status', (e) => {
+  sys(e.detail.connected ? `Verbonden via ${e.detail.label}` : 'Netwerkverbinding gesloten');
+  onLinkStatus();
+});
+
+// ---------- Netwerkbron (Waveshare e.d.) ----------
+const NET_DEFAULTS = {
+  mqtt: 'wss://broker.emqx.io:8084/mqtt',
+  ws: 'ws://localhost:8765',
+};
+const NET_HELP = {
+  mqtt: 'Zet het apparaat in MQTT-gatewaymodus met dezelfde broker (poort 1883). '
+    + 'Wat het apparaat op de seriële poort ontvangt, publiceert het op zijn publish-topic; '
+    + 'wat BaudScope naar zijn subscribe-topic stuurt, gaat de seriële poort uit. Werkt ook op je telefoon en vanaf elk netwerk. '
+    + 'Een publieke broker is voor iedereen leesbaar: kies een uniek topic of een eigen broker.',
+  ws: 'Zet het apparaat in TCP-servermodus en start op deze computer de brug: '
+    + 'node tools/ws-bridge.mjs <ip-apparaat>:<poort> (of websockify 8765 <ip>:<poort>). '
+    + 'Alleen op een computer in hetzelfde netwerk als het apparaat.',
+};
+
+function updateSourceUi(modeChanged = false) {
+  const isNet = els.source.value === 'net';
+  els.serialFields.hidden = isNet;
+  els.netFields.hidden = !isNet;
+  const mode = els.netMode.value;
+  els.netFields.querySelector('.mqttOnly').hidden = mode !== 'mqtt';
+  const url = els.netUrl.value.trim();
+  if (!url || (modeChanged && Object.values(NET_DEFAULTS).includes(url))) els.netUrl.value = NET_DEFAULTS[mode];
+  els.netUrl.placeholder = NET_DEFAULTS[mode];
+  els.netHelp.textContent = NET_HELP[mode];
+  els.connectBtn.disabled = !isNet && !serialSupported();
+  if (!link()) setBadge(els.serialBadge, false, `${isNet ? 'Netwerk' : 'Serieel'}: uit`);
+}
+els.source.addEventListener('change', () => updateSourceUi());
+els.netMode.addEventListener('change', () => { updateSourceUi(true); persist(); });
+
+async function connectNet() {
+  const mode = els.netMode.value;
+  const url = els.netUrl.value.trim() || NET_DEFAULTS[mode];
+  if (location.protocol === 'https:' && url.startsWith('ws://') && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url)) {
+    sys('Een beveiligde pagina mag geen ws:// naar een ander adres dan localhost openen. Gebruik wss:// of draai de brug op deze computer.');
+    return;
+  }
+  sys(`Verbinden met ${url}…`);
+  await net.open(mode, {
+    url,
+    rxTopic: els.rxTopic.value.trim(),
+    txTopic: els.txTopic.value.trim(),
+    username: els.mqttUser.value.trim(),
+    password: els.mqttPw.value,
+  });
+}
 
 els.connectBtn.addEventListener('click', async () => {
   try {
     if (serial.connected) { await serial.close(); return; }
+    if (net.connected) { await net.close(); return; }
+    if (els.source.value === 'net') { await connectNet(); return; }
     if (!(await serial.reuseGranted())) await serial.request();
     await serial.open({
       baudRate: Number(els.baud.value),
@@ -179,7 +256,7 @@ els.connectBtn.addEventListener('click', async () => {
 // Andere poort kiezen: lang indrukken / rechtsklik op Verbinden.
 els.connectBtn.addEventListener('contextmenu', async (e) => {
   e.preventDefault();
-  if (serial.connected) return;
+  if (serial.connected || els.source.value !== 'serial') return;
   try { await serial.request(); sys('Andere poort gekozen, druk op Verbinden'); } catch { /* geannuleerd */ }
 });
 
@@ -203,9 +280,9 @@ els.sendForm.addEventListener('submit', async (e) => {
   if (!text && !els.lineEnd.value) return;
   const bytes = parseInput(text);
   try {
-    if (serial.connected) await serial.write(bytes);
+    if (link()) await link().write(bytes);
     else if (p2p.peers.size) await p2p.tx(bytes);
-    else { sys('Niet verbonden: open een poort of een kamer met een host'); return; }
+    else { sys('Niet verbonden: open een poort, een netwerkbron of een kamer met een host'); return; }
     addEntry({ kind: 'tx', bytes, time: Date.now() });
     els.sendInput.value = '';
   } catch (err) {
@@ -214,17 +291,17 @@ els.sendForm.addEventListener('submit', async (e) => {
 });
 
 // ---------- P2P ----------
-p2p.addEventListener('rx', (e) => { if (!serial.connected) onReceived(e.detail.data); });
+p2p.addEventListener('rx', (e) => { if (!link()) onReceived(e.detail.data); });
 p2p.addEventListener('tx', async (e) => {
-  if (!serial.connected) return;
+  if (!link()) return;
   try {
-    await serial.write(e.detail.data);
+    await link().write(e.detail.data);
     addEntry({ kind: 'tx', bytes: e.detail.data, time: Date.now() });
   } catch (err) { sys(`Peer-data niet verstuurd: ${err.message}`); }
 });
 p2p.addEventListener('meta', (e) => {
   const m = e.detail.data;
-  if (m?.serial !== undefined) sys(m.serial ? `Host verbonden op ${m.baud} baud` : 'Host heeft geen poort open');
+  if (m?.serial !== undefined) sys(m.serial ? `Host verbonden (${m.label ?? `${m.baud} baud`})` : 'Host heeft geen poort open');
 });
 p2p.addEventListener('peers', (e) => {
   const { count, joined, left } = e.detail;
@@ -232,7 +309,7 @@ p2p.addEventListener('peers', (e) => {
   setBadge(els.p2pBadge, p2p.active, p2p.active ? `P2P: ${count}` : 'P2P: uit');
   if (joined) {
     sys('Peer verbonden');
-    if (serial.connected) p2p.meta({ serial: true, baud: Number(els.baud.value) }, joined);
+    if (link()) p2p.meta(linkMeta(), joined);
   }
   if (left) sys('Peer vertrokken');
 });
@@ -322,7 +399,7 @@ els.shareBtn.addEventListener('click', async () => {
 // ---------- Scherm aan houden ----------
 let wakeLock = null;
 async function updateWakeLock() {
-  const want = els.wakeLock.checked && (serial.connected || p2p.active) && document.visibilityState === 'visible';
+  const want = els.wakeLock.checked && (link() || p2p.active) && document.visibilityState === 'visible';
   try {
     if (want && !wakeLock && 'wakeLock' in navigator) {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -345,9 +422,9 @@ function setBadge(el, on, text) {
 if (!serialSupported()) {
   els.support.hidden = false;
   els.support.textContent = 'Deze browser ondersteunt geen Web Serial. Gebruik Chrome of Edge op een computer, of Chrome 148+ op Android. '
-    + 'Je kunt wel een kamer openen om data van een ander toestel te bekijken.';
-  els.connectBtn.disabled = true;
+    + 'Een netwerkbron (bijv. Waveshare via MQTT) werkt wel, en je kunt een kamer openen om data van een ander toestel te bekijken.';
 }
+updateSourceUi();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch((err) => console.warn('Service worker niet geregistreerd', err));

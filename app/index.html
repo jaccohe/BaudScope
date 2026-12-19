@@ -15,7 +15,7 @@
   <header>
     <h1><img src="icons/icon.svg" alt="" width="28" height="28"> BaudScope</h1>
     <div class="badges">
-      <span id="serialBadge" class="badge off">Serieel: uit</span>
+      <span id="serialBadge" class="badge off">Bron: uit</span>
       <button id="p2pBadge" class="badge off" type="button" aria-haspopup="dialog" title="P2P-link instellen">P2P: uit</button>
     </div>
   </header>
@@ -24,7 +24,17 @@
 
   <main>
     <section class="panel controls">
-      <h2>Seriële poort</h2>
+      <h2>Bron</h2>
+      <div class="row">
+        <label class="grow">Verbinden via
+          <select id="source">
+            <option value="serial" selected>USB / seriële poort</option>
+            <option value="net">Netwerk (seriële server, bijv. Waveshare)</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="serialFields">
       <div class="row">
         <label>Baud
           <select id="baud">
@@ -42,6 +52,34 @@
         <label>Stop
           <select id="stopBits"><option selected>1</option><option>2</option></select>
         </label>
+      </div>
+      </div>
+
+      <div id="netFields" hidden>
+        <div class="row">
+          <label class="grow">Route
+            <select id="netMode">
+              <option value="mqtt" selected>MQTT via broker</option>
+              <option value="ws">WebSocket-brug op deze computer</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">Adres <input id="netUrl" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <div class="mqttOnly">
+          <div class="row">
+            <label class="grow">Ontvangen van topic <input id="rxTopic" autocomplete="off" spellcheck="false" placeholder="publish-topic van het apparaat"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Versturen naar topic <input id="txTopic" autocomplete="off" spellcheck="false" placeholder="subscribe-topic van het apparaat"></label>
+          </div>
+          <div class="row">
+            <label class="grow">Gebruiker <input id="mqttUser" autocomplete="off" placeholder="optioneel"></label>
+            <label class="grow">Wachtwoord <input id="mqttPw" type="password" autocomplete="off" placeholder="optioneel"></label>
+          </div>
+        </div>
+        <p id="netHelp" class="muted small"></p>
       </div>
       <div class="row">
         <button id="connectBtn" class="primary">Verbinden</button>
