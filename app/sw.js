@@ -2,7 +2,7 @@
 // Let op: een service worker kan zelf geen seriële poort of WebRTC-verbinding
 // openhouden (die API's bestaan daar niet). Die draaien in de pagina.
 
-const VERSION = 'baudscope-v3';
+const VERSION = 'baudscope-v4';
 const SHELL = [
   './',
   './index.html',
@@ -15,13 +15,12 @@ const SHELL = [
   './js/qr.js',
   './vendor/qrcode.mjs',
   './vendor/jsQR.js',
+  './vendor/trystero.mjs',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
 ];
-// Externe modules (Trystero via esm.sh) worden na het eerste gebruik gecachet.
-const RUNTIME_HOSTS = ['esm.sh'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)));
@@ -55,19 +54,6 @@ self.addEventListener('fetch', (event) => {
         .catch(() => caches.match(req, { ignoreSearch: true })
           .then((hit) => hit || caches.match('./index.html'))),
     );
-    return;
   }
-
-  if (RUNTIME_HOSTS.includes(url.hostname)) {
-    // Versie-gepinde modules: cache first.
-    event.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put(req, copy));
-        }
-        return res;
-      })),
-    );
-  }
+  // Andere origins: niet onderscheppen en niet cachen.
 });
