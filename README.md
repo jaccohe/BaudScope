@@ -60,6 +60,7 @@ test/            node:test
 
 ## Publiceren
 
-Elke push naar `main` draait de tests en zet `app/` op GitHub Pages
-(`.github/workflows/pages.yml`). Eenmalig instellen: **Settings › Pages › Source:
-GitHub Actions**. Daarna staat de app op `https://jaccohe.github.io/BaudScope/`.
+GitHub Pages publiceert rechtstreeks vanaf `main` (map `/`). De `index.html` in de
+hoofdmap stuurt door naar `app/`, inclusief een eventuele kamerlink na `#`.
+De app staat op `https://jaccohe.github.io/BaudScope/app/`.
+`.github/workflows/test.yml` draait de tests bij elke push.
