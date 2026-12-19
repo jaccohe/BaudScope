@@ -10,12 +10,12 @@ import { qrSvg, scanQr, parseRoomLink } from './qr.js';
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
   'serialBadge', 'p2pBadge', 'support', 'baud', 'dataBits', 'parity', 'stopBits', 'connectBtn', 'wakeLock',
-  'p2pDialog', 'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage', 'qrRoom',
+  'p2pDialog', 'p2pBtn', 'qrBtn', 'shareBtn', 'scanBtn', 'qrDialog', 'qrImage',
   'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
   'source', 'serialFields', 'netFields', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttPw', 'netHelp',
   'mqttCode', 'newCodeBtn', 'deviceSettings', 'deviceSetup', 'mqttWarn',
-  'randomRoomBtn', 'peerWrite',
+  'peerWrite',
 ].map((id) => [id, $(id)]));
 
 const serial = new SerialLink();
@@ -29,7 +29,7 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
 // ---------- Instellingen bewaren ----------
-const SETTINGS = ['baud', 'dataBits', 'parity', 'stopBits', 'roomId', 'lineEnd',
+const SETTINGS = ['baud', 'dataBits', 'parity', 'stopBits', 'lineEnd',
   'source', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttCode'];
 const CHECKS = ['hexView', 'timestamps', 'autoscroll', 'wakeLock'];
 const saved = JSON.parse(localStorage.getItem('baudscope') || '{}');
@@ -43,16 +43,19 @@ const persist = () => localStorage.setItem('baudscope', JSON.stringify({
 
 if (!els.mqttCode.value) { els.mqttCode.value = generateCode(); persist(); }
 
-// Kamer uit de link (#room=...&pw=...). Het deel na # gaat nooit naar een server.
-// Niet automatisch binnengaan: een link van een vreemde zou je anders stil in diens
-// kamer zetten. We vullen de velden in en laten de gebruiker zelf op Kamer openen drukken.
-const hash = new URLSearchParams(location.hash.slice(1));
-
-const joinFromLink = !!hash.get('room');
-if (joinFromLink) {
-  els.roomId.value = hash.get('room');
-  els.roomPw.value = hash.get('pw') || '';
-  history.replaceState(null, '', location.pathname + location.search);
+// Kamers gaan alleen via QR: de host maakt een willekeurige kamer met sterk wachtwoord,
+// de peer scant de code. Geen invulvelden, zodat er geen zwakke of te raden kamer ontstaat.
+// Een gescande link (#room=...&pw=...) met de camera-app opent de app: niet automatisch
+// binnengaan (een link van een vreemde zou je anders stil in diens kamer zetten), de
+// gebruiker drukt zelf op Deelnemen. Het deel na # gaat nooit naar een server.
+let currentRoom = null; // { room, pw } van de kamer waarin we zitten
+let pendingRoom = null; // { room, pw } uit een geopende link, nog niet binnen
+{
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (hash.get('room')) {
+    pendingRoom = { room: hash.get('room'), pw: hash.get('pw') || '' };
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 }
 
 // Willekeurige kamer en wachtwoord: niet te raden, ook niet offline.
@@ -66,7 +69,6 @@ function randomString(length) {
   }
   return out;
 }
-const MIN_PW = 12;
 
 // ---------- Terminal ----------
 const MAX_ENTRIES = 4000;
@@ -447,22 +449,21 @@ p2p.addEventListener('peers', (e) => {
 });
 p2p.addEventListener('error', (e) => sys(`P2P-fout: ${e.detail?.message ?? e.detail}`));
 
-async function joinRoom() {
-  const room = els.roomId.value.trim();
-  if (!room) { els.roomId.focus(); return; }
-  if (!els.roomPw.value) sys('Let op: kamer zonder wachtwoord. Iedereen die de kamernaam raadt, kan meekijken.');
-  else if (els.roomPw.value.length < MIN_PW) sys(`Let op: kort wachtwoord. Gebruik er een van minstens ${MIN_PW} tekens, of druk op Willekeurig.`);
+async function joinRoom(target) {
   els.p2pBtn.disabled = true;
   try {
-    await p2p.join(room, els.roomPw.value);
+    await p2p.join(target.room, target.pw);
+    currentRoom = target;
+    pendingRoom = null;
     els.p2pBtn.textContent = 'Kamer verlaten';
     els.shareBtn.disabled = els.qrBtn.disabled = false;
     setBadge(els.p2pBadge, true, 'P2P: 0');
     els.peerCount.textContent = 'wachten op peers…';
-    sys(`Kamer "${room}" geopend`);
-    persist();
+    sys('Kamer geopend');
+    return true;
   } catch (err) {
     sys(`Kamer openen mislukt: ${err.message}`);
+    return false;
   } finally {
     els.p2pBtn.disabled = false;
     updateWakeLock();
@@ -471,36 +472,37 @@ async function joinRoom() {
 
 async function leaveRoom() {
   await p2p.leave();
+  currentRoom = null;
   els.p2pBtn.textContent = 'Kamer openen';
   els.shareBtn.disabled = els.qrBtn.disabled = true;
   sys('Kamer verlaten');
   updateWakeLock();
 }
 
-els.p2pBtn.addEventListener('click', () => (p2p.active ? leaveRoom() : joinRoom()));
-els.p2pBadge.addEventListener('click', () => els.p2pDialog.showModal());
-els.randomRoomBtn.addEventListener('click', () => {
-  if (p2p.active) { sys('Verlaat eerst de kamer'); return; }
-  els.roomId.value = `bs-${randomString(10)}`;
-  els.roomPw.value = randomString(16);
-  persist();
+function roomUrl() {
+  const params = new URLSearchParams({ room: currentRoom.room, pw: currentRoom.pw });
+  return `${location.origin}${location.pathname}#${params}`;
+}
+
+function showQr() {
+  if (!currentRoom) return;
+  els.qrImage.innerHTML = qrSvg(roomUrl());
+  els.qrDialog.showModal();
+}
+
+els.p2pBtn.addEventListener('click', async () => {
+  if (p2p.active) { await leaveRoom(); return; }
+  if (pendingRoom) { await joinRoom(pendingRoom); return; }
+  // Host: nieuwe geheime kamer en meteen de QR-code tonen.
+  if (await joinRoom({ room: `bs-${randomString(10)}`, pw: randomString(16) })) showQr();
 });
+els.p2pBadge.addEventListener('click', () => els.p2pDialog.showModal());
 els.peerWrite.addEventListener('change', () => {
   sys(els.peerWrite.checked ? 'Peers mogen nu naar de poort schrijven' : 'Peers kijken alleen mee');
   if (link()) p2p.meta(linkMeta());
 });
 
-function roomUrl() {
-  const params = new URLSearchParams({ room: els.roomId.value.trim() });
-  if (els.roomPw.value) params.set('pw', els.roomPw.value);
-  return `${location.origin}${location.pathname}#${params}`;
-}
-
-els.qrBtn.addEventListener('click', () => {
-  els.qrImage.innerHTML = qrSvg(roomUrl());
-  els.qrRoom.textContent = `Kamer: ${els.roomId.value.trim()}${els.roomPw.value ? ' (met wachtwoord)' : ''}`;
-  els.qrDialog.showModal();
-});
+els.qrBtn.addEventListener('click', showQr);
 
 let scanAbort = null;
 els.scanBtn.addEventListener('click', async () => {
@@ -511,17 +513,15 @@ els.scanBtn.addEventListener('click', async () => {
     for (;;) {
       const text = await scanQr(els.scanVideo, scanAbort.signal);
       if (!text) return; // geannuleerd
-      const link = parseRoomLink(text);
-      if (!link) {
+      const target = parseRoomLink(text);
+      if (!target) {
         els.scanStatus.textContent = 'Dit is geen BaudScope-kamercode. Probeer opnieuw.';
         await new Promise((r) => setTimeout(r, 1200));
         continue;
       }
       els.scanDialog.close();
-      els.roomId.value = link.room;
-      els.roomPw.value = link.pw;
       if (p2p.active) await leaveRoom();
-      await joinRoom();
+      await joinRoom({ room: target.room, pw: target.pw });
       return;
     }
   } catch (err) {
@@ -533,6 +533,7 @@ els.scanBtn.addEventListener('click', async () => {
 els.scanDialog.addEventListener('close', () => scanAbort?.abort());
 
 els.shareBtn.addEventListener('click', async () => {
+  if (!currentRoom) return;
   const url = roomUrl();
   try {
     if (navigator.share) await navigator.share({ title: 'BaudScope-kamer', url });
@@ -575,8 +576,9 @@ if ('serviceWorker' in navigator) {
 }
 
 sys('BaudScope klaar');
-if (joinFromLink) {
-  sys(`Link voor kamer "${els.roomId.value}" geopend. Druk op Kamer openen om binnen te gaan.`);
+if (pendingRoom) {
+  sys('Kamerlink geopend. Druk op Deelnemen om binnen te gaan.');
+  els.p2pBtn.textContent = 'Deelnemen';
   els.p2pDialog.showModal();
   els.p2pBtn.focus();
 }

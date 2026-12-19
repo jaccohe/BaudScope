@@ -142,13 +142,6 @@
   <dialog id="p2pDialog">
     <h2>P2P-link</h2>
     <div class="row">
-      <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="druk op Willekeurig"></label>
-      <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="sterk aanbevolen"></label>
-    </div>
-    <div class="row">
-      <button id="randomRoomBtn" type="button" class="ghost" title="Willekeurige kamer en sterk wachtwoord maken">Willekeurig</button>
-    </div>
-    <div class="row">
       <label class="check"><input type="checkbox" id="peerWrite"> Peers mogen naar mijn poort schrijven</label>
     </div>
     <div class="row">
@@ -158,7 +151,7 @@
       <button id="scanBtn">Scan QR</button>
       <span id="peerCount" class="muted"></span>
     </div>
-    <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Peers kijken alleen mee, tenzij je hierboven toestaat dat ze naar je poort schrijven. Wie de kamernaam en het wachtwoord kent, komt binnen: gebruik daarom <b>Willekeurig</b>.</p>
+    <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en druk je op <b>Kamer openen</b>: BaudScope maakt een geheime kamer en toont de QR-code. Op het andere toestel, ook op een ander netwerk, druk je op <b>Scan QR</b> (of open je de gedeelde link en druk je op <b>Deelnemen</b>) en zie je de data live. Peers kijken alleen mee, tenzij je hierboven toestaat dat ze naar je poort schrijven.</p>
     <form method="dialog" class="row end"><button>Sluiten</button></form>
   </dialog>
 
@@ -166,8 +159,7 @@
     <h2>Kamer delen</h2>
     <p class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
     <div id="qrImage" class="qr"></div>
-    <p id="qrRoom" class="small center"></p>
-    <form method="dialog" class="row end"><button class="primary">Sluiten</button></form>
+        <form method="dialog" class="row end"><button class="primary">Sluiten</button></form>
   </dialog>
 
   <dialog id="scanDialog">
