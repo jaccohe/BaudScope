@@ -69,15 +69,30 @@
         </div>
         <div class="mqttOnly">
           <div class="row">
-            <label class="grow">Ontvangen van topic <input id="rxTopic" autocomplete="off" spellcheck="false" placeholder="publish-topic van het apparaat"></label>
+            <label class="grow">Kanaalcode <input id="mqttCode" class="mono" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+            <button id="newCodeBtn" type="button" class="ghost" title="Nieuwe willekeurige code maken">Nieuw</button>
+            <button id="shareCodeBtn" type="button" class="ghost" title="Code naar een ander toestel overzetten">Delen</button>
           </div>
-          <div class="row">
-            <label class="grow">Versturen naar topic <input id="txTopic" autocomplete="off" spellcheck="false" placeholder="subscribe-topic van het apparaat"></label>
-          </div>
-          <div class="row">
-            <label class="grow">Gebruiker <input id="mqttUser" autocomplete="off" placeholder="optioneel"></label>
-            <label class="grow">Wachtwoord <input id="mqttPw" type="password" autocomplete="off" placeholder="optioneel"></label>
-          </div>
+          <details id="deviceSetup" class="setup" open>
+            <summary>Instellingen voor het apparaat (Vircom → MQTT)</summary>
+            <table class="settings"><tbody id="deviceSettings"></tbody></table>
+            <p class="muted small">Download de instellingen daarna naar het apparaat en herstart het. Werkmodus en doel-IP vult Vircom zelf in; staat er geen DNS-server ingesteld, zet die dan op bijv. 1.1.1.1.</p>
+          </details>
+          <div id="mqttWarn" class="notice small"></div>
+          <details class="setup">
+            <summary>Geavanceerd</summary>
+            <div class="row">
+              <label class="grow">Ontvangen van topic <input id="rxTopic" autocomplete="off" spellcheck="false" placeholder="uit de kanaalcode"></label>
+            </div>
+            <div class="row">
+              <label class="grow">Versturen naar topic <input id="txTopic" autocomplete="off" spellcheck="false" placeholder="uit de kanaalcode"></label>
+            </div>
+            <div class="row">
+              <label class="grow">Gebruiker <input id="mqttUser" autocomplete="off" placeholder="optioneel"></label>
+              <label class="grow">Wachtwoord <input id="mqttPw" type="password" autocomplete="off" placeholder="optioneel"></label>
+            </div>
+            <p class="muted small">Laat de topics leeg om ze uit de kanaalcode af te leiden. Een eigen topic moet een stuk van minstens 16 willekeurige tekens bevatten.</p>
+          </details>
         </div>
         <p id="netHelp" class="muted small"></p>
       </div>
@@ -140,8 +155,8 @@
   </dialog>
 
   <dialog id="qrDialog">
-    <h2>Kamer delen</h2>
-    <p class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
+    <h2 id="qrTitle">Kamer delen</h2>
+    <p id="qrHint" class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
     <div id="qrImage" class="qr"></div>
     <p id="qrRoom" class="small center"></p>
     <form method="dialog" class="row end"><button class="primary">Sluiten</button></form>

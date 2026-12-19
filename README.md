@@ -54,24 +54,29 @@ het ongewijzigd op een *publish-topic*, en wat het op zijn *subscribe-topic* ont
 stuurt het de seriële poort uit. BaudScope praat met dezelfde broker via MQTT over
 WebSocket (`wss://`). Het apparaat praat gewone MQTT (geen TLS).
 
-Op het apparaat (Vircom → *MQTT Configuration*):
+BaudScope maakt zelf een geheime **kanaalcode** (16 willekeurige tekens) en leidt daar
+de topics uit af (`bs/<code>/uit` en `bs/<code>/in`). Onder *Instellingen voor het
+apparaat* staan alle waarden die je letterlijk in Vircom (*MQTT Configuration*)
+overneemt, met kopieerknoppen: broker `broker.emqx.io`, poort `1883`, MQTT ID,
+publish- en subscribe-topic, QoS 0 en *Save publish* uit. Download de instellingen
+naar het apparaat en herstart het. Met **Delen** zet je het kanaal via een link of
+QR-code over naar een ander toestel, zonder de code over te tikken.
 
-| Instelling | Voorbeeld |
-| --- | --- |
-| MQTT-server | `broker.emqx.io` (of het IP-adres; DNS-server instellen bij een naam), poort `1883` |
-| MQTT ID | iets unieks, bijv. `waveshare-jacco-1` |
-| Publish topic | `baudscope/<eigen-code>/uit` |
-| Subscribe topic | `baudscope/<eigen-code>/in` |
-| QoS | 0 |
+Op een publieke broker weigert BaudScope te verbinden als het kanaal niet veilig is:
+een te korte of voorspelbare code, een topic zonder geheim deel, `+`/`#`-wildcards, of
+hetzelfde topic voor ontvangen en versturen. Komt er 30 seconden na verbinden niets
+binnen, dan toont BaudScope wat je op het apparaat kunt controleren.
 
-In BaudScope: *Route: MQTT via broker*, adres `wss://broker.emqx.io:8084/mqtt`,
-*Ontvangen van topic* = publish-topic van het apparaat, *Versturen naar topic* =
-subscribe-topic van het apparaat.
+Wat niet te beveiligen valt, en wat BaudScope daarom in de app ook zegt:
 
-Een publieke broker is voor iedereen leesbaar die het topic kent. Kies een lange,
-onvoorspelbare code in het topic, of draai een eigen broker (bijv. Mosquitto met een
-WebSocket-listener achter TLS). Een broker die alleen TLS spreekt (zoals HiveMQ Cloud)
-werkt niet, omdat het apparaat geen TLS heeft.
+- Wie de kanaalcode kent, kan je data lezen én naar de seriële poort schrijven.
+- Het apparaat spreekt geen TLS. De data gaat onversleuteld van het apparaat naar de
+  broker, dus wie dat verkeer kan zien, kan meelezen en ook de code zien.
+- Sluit via een publieke broker niets aan dat schade kan doen als een vreemde er
+  commando's naar stuurt. Gebruik daarvoor een eigen broker in je eigen netwerk of VPN
+  (bijv. Mosquitto met een WebSocket-listener achter TLS, met wachtwoord), of de
+  WebSocket-brug hieronder. Een broker die alleen TLS spreekt (zoals HiveMQ Cloud) werkt
+  niet, omdat het apparaat geen TLS heeft.
 
 ### 2. WebSocket-brug op je eigen computer (lokaal netwerk)
 
@@ -105,6 +110,7 @@ app/
   js/serial.js   Web Serial
   js/net.js      netwerkbron (MQTT of WebSocket-brug)
   js/mqtt.js     kleine MQTT 3.1.1-client over WebSocket
+  js/channel.js  kanaalcode, topics, controles en apparaat-instellingen
   js/p2p.js      Trystero-kamer (acties rx, tx, meta)
   js/parser.js   regel-parser en datastore
   js/qr.js       QR-code tonen en scannen

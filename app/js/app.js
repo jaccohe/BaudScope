@@ -1,5 +1,9 @@
 import { SerialLink, serialSupported } from './serial.js';
 import { NetLink } from './net.js';
+import {
+  generateCode, normalizeCode, codeProblem, topicsFor, isPublicBroker, checkTopics, deviceSettings,
+  channelLink, parseChannelLink,
+} from './channel.js';
 import { P2PLink } from './p2p.js';
 import { LineSplitter, parseLine, DataStore } from './parser.js';
 import { qrSvg, scanQr, parseRoomLink } from './qr.js';
@@ -11,6 +15,7 @@ const els = Object.fromEntries([
   'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
   'source', 'serialFields', 'netFields', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttPw', 'netHelp',
+  'mqttCode', 'newCodeBtn', 'shareCodeBtn', 'deviceSettings', 'deviceSetup', 'mqttWarn', 'qrTitle', 'qrHint',
 ].map((id) => [id, $(id)]));
 
 const serial = new SerialLink();
@@ -25,7 +30,7 @@ const encoder = new TextEncoder();
 
 // ---------- Instellingen bewaren ----------
 const SETTINGS = ['baud', 'dataBits', 'parity', 'stopBits', 'roomId', 'lineEnd',
-  'source', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser'];
+  'source', 'netMode', 'netUrl', 'rxTopic', 'txTopic', 'mqttUser', 'mqttCode'];
 const CHECKS = ['hexView', 'timestamps', 'autoscroll', 'wakeLock'];
 const saved = JSON.parse(localStorage.getItem('baudscope') || '{}');
 SETTINGS.forEach((k) => { if (saved[k] != null) els[k].value = saved[k]; });
@@ -36,8 +41,15 @@ const persist = () => localStorage.setItem('baudscope', JSON.stringify({
 }));
 [...SETTINGS, ...CHECKS].forEach((k) => els[k].addEventListener('change', persist));
 
+if (!els.mqttCode.value) { els.mqttCode.value = generateCode(); persist(); }
+
 // Kamer uit de link (#room=...&pw=...). Het deel na # gaat nooit naar een server.
 const hash = new URLSearchParams(location.hash.slice(1));
+const channelFromLink = parseChannelLink(location.href);
+if (channelFromLink) {
+  applyChannel(channelFromLink);
+  history.replaceState(null, '', location.pathname + location.search);
+}
 const joinFromLink = !!hash.get('room');
 if (joinFromLink) {
   els.roomId.value = hash.get('room');
@@ -194,10 +206,8 @@ const NET_DEFAULTS = {
   ws: 'ws://localhost:8765',
 };
 const NET_HELP = {
-  mqtt: 'Zet het apparaat in MQTT-gatewaymodus met dezelfde broker (poort 1883). '
-    + 'Wat het apparaat op de seriële poort ontvangt, publiceert het op zijn publish-topic; '
-    + 'wat BaudScope naar zijn subscribe-topic stuurt, gaat de seriële poort uit. Werkt ook op je telefoon en vanaf elk netwerk. '
-    + 'Een publieke broker is voor iedereen leesbaar: kies een uniek topic of een eigen broker.',
+  mqtt: 'Neem de instellingen hieronder over in Vircom. Wat het apparaat op de seriële poort ontvangt, verschijnt hier; '
+    + 'wat je hier verstuurt, gaat de seriële poort uit. Werkt ook op je telefoon en vanaf elk netwerk.',
   ws: 'Zet het apparaat in TCP-servermodus en start op deze computer de brug: '
     + 'node tools/ws-bridge.mjs <ip-apparaat>:<poort> (of websockify 8765 <ip>:<poort>). '
     + 'Alleen op een computer in hetzelfde netwerk als het apparaat.',
@@ -213,10 +223,96 @@ function updateSourceUi(modeChanged = false) {
   if (!url || (modeChanged && Object.values(NET_DEFAULTS).includes(url))) els.netUrl.value = NET_DEFAULTS[mode];
   els.netUrl.placeholder = NET_DEFAULTS[mode];
   els.netHelp.textContent = NET_HELP[mode];
+  if (mode === 'mqtt') renderChannel();
   els.connectBtn.disabled = !isNet && !serialSupported();
   if (!link()) setBadge(els.serialBadge, false, `${isNet ? 'Netwerk' : 'Serieel'}: uit`);
 }
 els.source.addEventListener('change', () => updateSourceUi());
+els.netUrl.addEventListener('change', () => updateSourceUi());
+
+// ---------- Kanaal op de broker ----------
+const currentCode = () => normalizeCode(els.mqttCode.value);
+
+/** Topics vanuit BaudScope gezien: ontvangen wat het apparaat publiceert, versturen naar waar het op luistert. */
+function mqttTopics() {
+  const { deviceOut, deviceIn } = topicsFor(currentCode());
+  return { rxTopic: els.rxTopic.value.trim() || deviceOut, txTopic: els.txTopic.value.trim() || deviceIn };
+}
+
+function renderChannel() {
+  const code = currentCode();
+  const url = els.netUrl.value.trim() || NET_DEFAULTS.mqtt;
+  const custom = els.rxTopic.value.trim() || els.txTopic.value.trim();
+  const rows = deviceSettings(url, code).map(({ label, value, note }) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('td');
+    th.textContent = label;
+    const td = document.createElement('td');
+    if (value) {
+      const c = document.createElement('code');
+      c.textContent = value;
+      const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost', textContent: 'kopieer' });
+      btn.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(value); btn.textContent = 'gekopieerd'; } catch { btn.textContent = 'selecteer zelf'; }
+        setTimeout(() => { btn.textContent = 'kopieer'; }, 1500);
+      });
+      td.append(c);
+      if (value.length > 3) td.append(btn);
+    }
+    if (note) {
+      const n = document.createElement('div');
+      n.className = 'muted small';
+      n.textContent = note;
+      td.append(n);
+    }
+    tr.append(th, td);
+    return tr;
+  });
+  if (custom) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="2" class="small"></td>';
+    tr.firstChild.textContent = 'Let op: onder Geavanceerd staan eigen topics. Stel die dan ook op het apparaat in, in plaats van de topics hierboven.';
+    rows.push(tr);
+  }
+  els.deviceSettings.replaceChildren(...rows);
+  els.mqttWarn.textContent = isPublicBroker(url)
+    ? 'Publieke broker: wie de kanaalcode kent, kan je data lezen én naar de seriële poort schrijven. Deel de code dus alleen met de knop Delen. '
+      + 'Het apparaat kan niet versleutelen: het stuurt gewone MQTT zonder TLS, dus onderweg is de data leesbaar voor wie het verkeer kan zien. '
+      + 'Sluit via een publieke broker niets aan dat schade kan doen als een vreemde er commando\'s naar stuurt. Daarvoor is een eigen broker of de WebSocket-brug beter.'
+    : 'Eigen broker: het apparaat stuurt gewone MQTT zonder TLS. Zet de broker daarom in je eigen netwerk of VPN, en gebruik een gebruikersnaam en wachtwoord.';
+}
+
+function applyChannel({ code, url }) {
+  els.source.value = 'net';
+  els.netMode.value = 'mqtt';
+  els.mqttCode.value = code;
+  els.rxTopic.value = els.txTopic.value = '';
+  if (url) els.netUrl.value = url;
+  persist();
+}
+
+els.mqttCode.addEventListener('input', renderChannel);
+els.mqttCode.addEventListener('change', () => { els.mqttCode.value = currentCode(); renderChannel(); persist(); });
+els.rxTopic.addEventListener('input', renderChannel);
+els.txTopic.addEventListener('input', renderChannel);
+els.newCodeBtn.addEventListener('click', () => {
+  if (net.connected) { sys('Verbreek eerst de verbinding'); return; }
+  if (els.mqttCode.value && !window.confirm('Nieuwe kanaalcode maken? Het apparaat moet je daarna opnieuw instellen met de nieuwe topics.')) return;
+  els.mqttCode.value = generateCode();
+  persist();
+  renderChannel();
+  els.deviceSetup.open = true;
+});
+els.shareCodeBtn.addEventListener('click', () => {
+  const problem = codeProblem(currentCode());
+  if (problem) { sys(problem); return; }
+  const url = channelLink(`${location.origin}${location.pathname}`, currentCode(), els.netUrl.value.trim(), NET_DEFAULTS.mqtt);
+  els.qrTitle.textContent = 'Kanaal delen';
+  els.qrHint.textContent = 'Scan deze code op je andere toestel, met Scan QR in BaudScope of met de camera-app. Wie deze code heeft, kan meelezen en naar de poort schrijven.';
+  els.qrImage.innerHTML = qrSvg(url);
+  els.qrRoom.textContent = `Kanaal: ${currentCode()}`;
+  els.qrDialog.showModal();
+});
 els.netMode.addEventListener('change', () => { updateSourceUi(true); persist(); });
 
 async function connectNet() {
@@ -226,14 +322,46 @@ async function connectNet() {
     sys('Een beveiligde pagina mag geen ws:// naar een ander adres dan localhost openen. Gebruik wss:// of draai de brug op deze computer.');
     return;
   }
+  let topics = {};
+  if (mode === 'mqtt') {
+    topics = mqttTopics();
+    const problems = checkTopics(topics);
+    const derived = !els.rxTopic.value.trim() || !els.txTopic.value.trim();
+    const codeErr = derived ? codeProblem(currentCode()) : null;
+    if (codeErr) problems.unshift(codeErr);
+    if (problems.length && isPublicBroker(url)) {
+      problems.forEach((p) => sys(p));
+      sys('Niet verbonden: op een publieke broker kan iedereen meelezen, dus BaudScope verbindt alleen met een veilig kanaal.');
+      return;
+    }
+    problems.forEach((p) => sys(`Let op: ${p}`));
+  }
   sys(`Verbinden met ${url}…`);
   await net.open(mode, {
     url,
-    rxTopic: els.rxTopic.value.trim(),
-    txTopic: els.txTopic.value.trim(),
+    ...topics,
     username: els.mqttUser.value.trim(),
     password: els.mqttPw.value,
   });
+  if (mode === 'mqtt') {
+    els.deviceSetup.open = false;
+    sys(`Luistert op ${topics.rxTopic}, verstuurt naar ${topics.txTopic}`);
+    watchFirstData();
+  }
+}
+
+// Komt er na het verbinden niets binnen, dan zeggen wat je kunt controleren.
+let gotData = false;
+net.addEventListener('data', () => { gotData = true; });
+function watchFirstData() {
+  gotData = false;
+  setTimeout(() => {
+    if (net.connected && !gotData) {
+      sys('Nog niets ontvangen van het apparaat. Controleer: staan publish- en subscribe-topic precies zoals hierboven, '
+        + 'zijn de instellingen naar het apparaat gedownload en is het herstart, heeft het internet (gateway en DNS), '
+        + 'en stuurt het aangesloten apparaat iets (baudrate op de Waveshare zelf)?');
+    }
+  }, 30000);
 }
 
 els.connectBtn.addEventListener('click', async () => {
@@ -353,6 +481,8 @@ function roomUrl() {
 }
 
 els.qrBtn.addEventListener('click', () => {
+  els.qrTitle.textContent = 'Kamer delen';
+  els.qrHint.textContent = 'Scan deze code op het andere toestel: met de knop Scan QR in BaudScope, of met de gewone camera-app.';
   els.qrImage.innerHTML = qrSvg(roomUrl());
   els.qrRoom.textContent = `Kamer: ${els.roomId.value.trim()}${els.roomPw.value ? ' (met wachtwoord)' : ''}`;
   els.qrDialog.showModal();
@@ -367,6 +497,15 @@ els.scanBtn.addEventListener('click', async () => {
     for (;;) {
       const text = await scanQr(els.scanVideo, scanAbort.signal);
       if (!text) return; // geannuleerd
+      const channel = parseChannelLink(text);
+      if (channel) {
+        els.scanDialog.close();
+        if (net.connected) await net.close();
+        applyChannel(channel);
+        updateSourceUi();
+        sys('Kanaal overgenomen. Druk op Verbinden.');
+        return;
+      }
       const link = parseRoomLink(text);
       if (!link) {
         els.scanStatus.textContent = 'Dit is geen BaudScope-kamercode. Probeer opnieuw.';
