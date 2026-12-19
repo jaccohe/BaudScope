@@ -74,3 +74,13 @@ dialog::backdrop { background: rgb(2 6 23 / .75); }
 .qr svg { display: block; width: 100%; height: auto; }
 #scanVideo { width: 100%; aspect-ratio: 1; object-fit: cover; background: #000; border-radius: 8px; }
 .center { text-align: center; } .end { justify-content: flex-end; margin: 8px 0 0; }
+.mono { font-family: var(--mono); }
+details.setup { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+details.setup summary { cursor: pointer; font-size: 13px; color: var(--text); }
+details.setup[open] summary { margin-bottom: 6px; }
+table.settings td { padding: 3px 4px; vertical-align: top; }
+table.settings td:first-child { font-family: inherit; color: var(--muted); font-size: 12px; width: 42%; }
+table.settings code { font-size: 12px; word-break: break-all; }
+table.settings button { min-height: 0; padding: 1px 6px; font-size: 11px; margin-left: 4px; }
+#mqttWarn { margin: 0 0 8px; }
+table.settings td div, table.settings td.small { font-family: system-ui, sans-serif; }
