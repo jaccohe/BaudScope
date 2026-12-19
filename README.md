@@ -60,7 +60,6 @@ test/            node:test
 
 ## Publiceren
 
-GitHub Pages publiceert rechtstreeks vanaf `main` (map `/`). De `index.html` in de
-hoofdmap stuurt door naar `app/`, inclusief een eventuele kamerlink na `#`.
-De app staat op `https://jaccohe.github.io/BaudScope/app/`.
-`.github/workflows/test.yml` draait de tests bij elke push.
+Pages-bron is **GitHub Actions**. Elke push naar `main` draait de tests en zet `app/`
+op `https://jaccohe.github.io/BaudScope/` (`.github/workflows/pages.yml`).
+Het tijdelijke adres `/app/` stuurt door naar het hoofdadres (`pages/`).

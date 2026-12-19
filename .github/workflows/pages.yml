@@ -1,0 +1,49 @@
+name: Test en deploy naar GitHub Pages
+
+# Pages-bron: GitHub Actions. De app in app/ komt op het hoofdadres.
+# Het tijdelijke adres /app/ stuurt door naar het hoofdadres.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Site samenstellen
+        run: |
+          mkdir -p _site/app
+          cp -r app/. _site/
+          cp pages/app-redirect.html _site/app/index.html
+          cp pages/app-sw-cleanup.js _site/app/sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deployment
+        uses: actions/deploy-pages@v4
