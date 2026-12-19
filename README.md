@@ -10,7 +10,8 @@ wordt gehost op GitHub Pages.
   baud, databits, pariteit en stopbits instelbaar; tekst- en hexweergave, tijdstempels,
   versturen als tekst (met LF/CR/CR+LF) of als bytes (`0x48 0x69`), log opslaan.
 - **P2P-link** via [Trystero](https://github.com/dmotz/trystero) (WebRTC, signaling over
-  publieke Nostr-relays). Het toestel met de poort opent een kamer; een ander toestel,
+  publieke Nostr-relays), te openen via de knop **P2P** rechtsboven. Het toestel met
+  de poort opent een kamer; een ander toestel,
   ook op een ander netwerk, opent dezelfde kamer, ziet de data live en kan terugsturen.
   Een wachtwoord versleutelt de kamer. Delen kan via *Link delen* of via een
   **QR-code**: de host toont de code, het andere toestel scant hem met *Scan QR*

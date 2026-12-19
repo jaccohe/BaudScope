@@ -16,7 +16,7 @@
     <h1><img src="icons/icon.svg" alt="" width="28" height="28"> BaudScope</h1>
     <div class="badges">
       <span id="serialBadge" class="badge off">Serieel: uit</span>
-      <span id="p2pBadge" class="badge off">P2P: uit</span>
+      <button id="p2pBadge" class="badge off" type="button" aria-haspopup="dialog" title="P2P-link instellen">P2P: uit</button>
     </div>
   </header>
 
@@ -48,19 +48,6 @@
         <label class="check"><input type="checkbox" id="wakeLock"> Scherm aan houden</label>
       </div>
 
-      <h2>P2P-link</h2>
-      <div class="row">
-        <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="bijv. werkplaats-7"></label>
-        <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="optioneel"></label>
-      </div>
-      <div class="row">
-        <button id="p2pBtn">Kamer openen</button>
-        <button id="qrBtn" disabled>QR-code</button>
-        <button id="shareBtn" disabled>Link delen</button>
-        <button id="scanBtn">Scan QR</button>
-        <span id="peerCount" class="muted"></span>
-      </div>
-      <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Wat je daar verstuurt, gaat naar de poort.</p>
     </section>
 
     <section class="panel terminal">
@@ -96,6 +83,23 @@
       </table>
     </section>
   </main>
+
+  <dialog id="p2pDialog">
+    <h2>P2P-link</h2>
+    <div class="row">
+      <label class="grow">Kamer <input id="roomId" autocomplete="off" placeholder="bijv. werkplaats-7"></label>
+      <label class="grow">Wachtwoord <input id="roomPw" type="password" autocomplete="off" placeholder="optioneel"></label>
+    </div>
+    <div class="row">
+      <button id="p2pBtn">Kamer openen</button>
+      <button id="qrBtn" disabled>QR-code</button>
+      <button id="shareBtn" disabled>Link delen</button>
+      <button id="scanBtn">Scan QR</button>
+      <span id="peerCount" class="muted"></span>
+    </div>
+    <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Wat je daar verstuurt, gaat naar de poort.</p>
+    <form method="dialog" class="row end"><button>Sluiten</button></form>
+  </dialog>
 
   <dialog id="qrDialog">
     <h2>Kamer delen</h2>
