@@ -12,8 +12,10 @@ wordt gehost op GitHub Pages.
 - **P2P-link** via [Trystero](https://github.com/dmotz/trystero) (WebRTC, signaling over
   publieke Nostr-relays). Het toestel met de poort opent een kamer; een ander toestel,
   ook op een ander netwerk, opent dezelfde kamer, ziet de data live en kan terugsturen.
-  Een wachtwoord versleutelt de kamer. Via *Link delen* gaat de kamer mee in het
-  `#`-deel van de URL, dat nooit naar een server gaat.
+  Een wachtwoord versleutelt de kamer. Delen kan via *Link delen* of via een
+  **QR-code**: de host toont de code, het andere toestel scant hem met *Scan QR*
+  (of met de gewone camera-app) en komt meteen in de kamer. Kamer en wachtwoord
+  staan in het `#`-deel van de URL, dat nooit naar een server gaat.
 - **Data-extractie** uit de stroom: JSON-regels, NMEA 0183 (GPS: GGA/RMC met checksum),
   `sleutel=waarde` / `sleutel: waarde` en regels met alleen getallen. Per veld laatste
   waarde, min, max en aantal; export als CSV.
@@ -51,6 +53,8 @@ app/
   js/serial.js   Web Serial
   js/p2p.js      Trystero-kamer (acties rx, tx, meta)
   js/parser.js   regel-parser en datastore
+  js/qr.js       QR-code tonen en scannen
+  vendor/        qrcode-generator (MIT), jsQR (Apache-2.0)
 test/            node:test
 ```
 

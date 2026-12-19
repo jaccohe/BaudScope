@@ -55,7 +55,9 @@
       </div>
       <div class="row">
         <button id="p2pBtn">Kamer openen</button>
+        <button id="qrBtn" disabled>QR-code</button>
         <button id="shareBtn" disabled>Link delen</button>
+        <button id="scanBtn">Scan QR</button>
         <span id="peerCount" class="muted"></span>
       </div>
       <p class="muted small">Op het toestel met de seriële poort zet je de verbinding op en open je een kamer. Op een ander toestel, ook op een ander netwerk, open je dezelfde kamer en zie je de data live. Wat je daar verstuurt, gaat naar de poort.</p>
@@ -94,6 +96,21 @@
       </table>
     </section>
   </main>
+
+  <dialog id="qrDialog">
+    <h2>Kamer delen</h2>
+    <p class="muted small">Scan deze code op het andere toestel: met de knop <b>Scan QR</b> in BaudScope, of met de gewone camera-app.</p>
+    <div id="qrImage" class="qr"></div>
+    <p id="qrRoom" class="small center"></p>
+    <form method="dialog" class="row end"><button class="primary">Sluiten</button></form>
+  </dialog>
+
+  <dialog id="scanDialog">
+    <h2>QR-code scannen</h2>
+    <video id="scanVideo" playsinline muted></video>
+    <p id="scanStatus" class="muted small center">Richt de camera op de QR-code van de host.</p>
+    <form method="dialog" class="row end"><button>Annuleren</button></form>
+  </dialog>
 
   <script type="module" src="js/app.js"></script>
 </body>

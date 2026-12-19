@@ -1,11 +1,13 @@
 import { SerialLink, serialSupported } from './serial.js';
 import { P2PLink } from './p2p.js';
 import { LineSplitter, parseLine, DataStore } from './parser.js';
+import { qrSvg, scanQr, parseRoomLink } from './qr.js';
 
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries([
   'serialBadge', 'p2pBadge', 'support', 'baud', 'dataBits', 'parity', 'stopBits', 'connectBtn', 'wakeLock',
-  'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
+  'roomId', 'roomPw', 'p2pBtn', 'shareBtn', 'qrBtn', 'scanBtn', 'qrDialog', 'qrImage', 'qrRoom',
+  'scanDialog', 'scanVideo', 'scanStatus', 'peerCount', 'hexView', 'timestamps', 'autoscroll', 'clearBtn',
   'saveLogBtn', 'output', 'sendForm', 'sendInput', 'lineEnd', 'dataInfo', 'clearDataBtn', 'exportBtn', 'dataBody',
 ].map((id) => [id, $(id)]));
 
@@ -30,7 +32,8 @@ const persist = () => localStorage.setItem('baudscope', JSON.stringify({
 
 // Kamer uit de link (#room=...&pw=...). Het deel na # gaat nooit naar een server.
 const hash = new URLSearchParams(location.hash.slice(1));
-if (hash.get('room')) {
+const joinFromLink = !!hash.get('room');
+if (joinFromLink) {
   els.roomId.value = hash.get('room');
   els.roomPw.value = hash.get('pw') || '';
   history.replaceState(null, '', location.pathname + location.search);
@@ -235,35 +238,80 @@ p2p.addEventListener('peers', (e) => {
 });
 p2p.addEventListener('error', (e) => sys(`P2P-fout: ${e.detail?.message ?? e.detail}`));
 
-els.p2pBtn.addEventListener('click', async () => {
+async function joinRoom() {
+  const room = els.roomId.value.trim();
+  if (!room) { els.roomId.focus(); return; }
+  els.p2pBtn.disabled = true;
   try {
-    if (p2p.active) {
-      await p2p.leave();
-      els.p2pBtn.textContent = 'Kamer openen';
-      els.shareBtn.disabled = true;
-      sys('Kamer verlaten');
-      return;
-    }
-    const room = els.roomId.value.trim();
-    if (!room) { els.roomId.focus(); return; }
-    els.p2pBtn.disabled = true;
     await p2p.join(room, els.roomPw.value);
     els.p2pBtn.textContent = 'Kamer verlaten';
-    els.shareBtn.disabled = false;
+    els.shareBtn.disabled = els.qrBtn.disabled = false;
     setBadge(els.p2pBadge, true, 'P2P: 0');
     els.peerCount.textContent = 'wachten op peers…';
     sys(`Kamer "${room}" geopend`);
+    persist();
   } catch (err) {
     sys(`Kamer openen mislukt: ${err.message}`);
   } finally {
     els.p2pBtn.disabled = false;
+    updateWakeLock();
   }
-});
+}
 
-els.shareBtn.addEventListener('click', async () => {
+async function leaveRoom() {
+  await p2p.leave();
+  els.p2pBtn.textContent = 'Kamer openen';
+  els.shareBtn.disabled = els.qrBtn.disabled = true;
+  sys('Kamer verlaten');
+  updateWakeLock();
+}
+
+els.p2pBtn.addEventListener('click', () => (p2p.active ? leaveRoom() : joinRoom()));
+
+function roomUrl() {
   const params = new URLSearchParams({ room: els.roomId.value.trim() });
   if (els.roomPw.value) params.set('pw', els.roomPw.value);
-  const url = `${location.origin}${location.pathname}#${params}`;
+  return `${location.origin}${location.pathname}#${params}`;
+}
+
+els.qrBtn.addEventListener('click', () => {
+  els.qrImage.innerHTML = qrSvg(roomUrl());
+  els.qrRoom.textContent = `Kamer: ${els.roomId.value.trim()}${els.roomPw.value ? ' (met wachtwoord)' : ''}`;
+  els.qrDialog.showModal();
+});
+
+let scanAbort = null;
+els.scanBtn.addEventListener('click', async () => {
+  scanAbort = new AbortController();
+  els.scanStatus.textContent = 'Richt de camera op de QR-code van de host.';
+  els.scanDialog.showModal();
+  try {
+    for (;;) {
+      const text = await scanQr(els.scanVideo, scanAbort.signal);
+      if (!text) return; // geannuleerd
+      const link = parseRoomLink(text);
+      if (!link) {
+        els.scanStatus.textContent = 'Dit is geen BaudScope-kamercode. Probeer opnieuw.';
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      els.scanDialog.close();
+      els.roomId.value = link.room;
+      els.roomPw.value = link.pw;
+      if (p2p.active) await leaveRoom();
+      await joinRoom();
+      return;
+    }
+  } catch (err) {
+    els.scanStatus.textContent = err.name === 'NotAllowedError'
+      ? 'Geen toegang tot de camera. Sta die toe in de browser-instellingen.'
+      : `Scannen mislukt: ${err.message}`;
+  }
+});
+els.scanDialog.addEventListener('close', () => scanAbort?.abort());
+
+els.shareBtn.addEventListener('click', async () => {
+  const url = roomUrl();
   try {
     if (navigator.share) await navigator.share({ title: 'BaudScope-kamer', url });
     else { await navigator.clipboard.writeText(url); sys('Link gekopieerd'); }
@@ -285,7 +333,6 @@ async function updateWakeLock() {
 }
 els.wakeLock.addEventListener('change', updateWakeLock);
 document.addEventListener('visibilitychange', updateWakeLock);
-els.p2pBtn.addEventListener('click', () => setTimeout(updateWakeLock, 500));
 
 // ---------- Overig ----------
 function setBadge(el, on, text) {
@@ -306,3 +353,4 @@ if ('serviceWorker' in navigator) {
 }
 
 sys('BaudScope klaar');
+if (joinFromLink) joinRoom();
